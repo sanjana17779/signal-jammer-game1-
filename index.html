@@ -292,7 +292,7 @@
       transition: width 120ms linear;
     }
 
-    #integrity { margin-top: auto; padding: 10px 12px 12px; }
+    #integrity { margin-top: auto; padding: 10px 12px 11px; }
     .integrity-head {
       display: flex;
       justify-content: space-between;
@@ -312,6 +312,22 @@
       background: var(--green);
       box-shadow: 0 0 12px rgba(83, 245, 255, 0.5);
       transition: width 250ms ease, background 250ms ease;
+    }
+    .objective-line {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 9px;
+      color: #8998c9;
+      font-size: 7px;
+      letter-spacing: 1px;
+    }
+    #blocked-count { color: var(--cyan); }
+    #objective-status {
+      margin-top: 6px;
+      color: var(--cyan);
+      font-size: 7px;
+      letter-spacing: 1px;
+      text-shadow: 0 0 8px rgba(83, 245, 255, 0.25);
     }
 
     #canvas-wrap {
@@ -497,7 +513,7 @@
           <span>SIGNAL DEFENSE SYSTEM</span>
         </div>
       </div>
-      <div class="status-center">NETWORK STATUS<b>LINK SECURE</b></div>
+      <div class="status-center">NETWORK STATUS<b id="network-status">UPLINK STABLE</b></div>
       <div class="stats">
         <div class="stat"><label>SCORE</label><value id="score">000000</value></div>
         <div class="stat"><label>WAVE</label><value id="wave">01</value></div>
@@ -536,8 +552,10 @@
         <div class="jammer-track"><div id="jammer-energy-bar"></div></div>
       </div>
       <div class="panel" id="integrity">
-        <div class="integrity-head"><span>CORE INTEGRITY</span><span id="integrity-text">100%</span></div>
+        <div class="integrity-head"><span>SIGNAL INTEGRITY</span><span id="integrity-text">100%</span></div>
         <div class="integrity-track"><div id="integrity-bar"></div></div>
+        <div class="objective-line"><span>SIGNALS NEUTRALIZED</span><span id="blocked-count">000</span></div>
+        <div id="objective-status">UPLINK STABLE</div>
       </div>
     </aside>
 
@@ -552,7 +570,7 @@
       <div class="start-card">
         <div class="eyebrow">OPERATION G0465</div>
         <h1>SIGNAL DEFENSE</h1>
-        <p>Pilot with WASD / arrows. Deploy defense modules.<br>Tap Space to block hostile signals.</p>
+        <p>Protect the central uplink. Pilot with WASD / arrows.<br>Deploy defenses. Tap Space to block hostile signals.</p>
         <button id="start-button">INITIALIZE DEFENSE</button>
       </div>
     </div>
@@ -570,6 +588,9 @@
       const creditsEl = document.getElementById("credits");
       const integrityBar = document.getElementById("integrity-bar");
       const integrityText = document.getElementById("integrity-text");
+      const blockedCountEl = document.getElementById("blocked-count");
+      const objectiveStatusEl = document.getElementById("objective-status");
+      const networkStatusEl = document.getElementById("network-status");
       const waveName = document.getElementById("wave-name");
       const messageEl = document.getElementById("message");
       const speedEl = document.getElementById("drone-speed");
@@ -595,9 +616,10 @@
 
       let width = 0, height = 0, dpr = 1;
       let running = false, selected = "pulse", credits = 280, score = 0;
-      let integrity = 100, wave = 1, spawnTimer = 0, waveTimer = 0;
+      let integrity = 100, wave = 1, spawnTimer = 0, waveTimer = 0, hostilesNeutralized = 0;
       let enemies = [], towers = [], shots = [], particles = [], ripples = [], ambient = [];
       let lastTime = 0, messageTimer = 0;
+      let objectiveFeedback = "", objectiveFeedbackUntil = 0;
       let core, path;
       let player = null;
       const heldKeys = new Set();
@@ -639,7 +661,7 @@
       }
 
       function buildPath() {
-        core = { x: width - 76, y: height * 0.5, r: 24 };
+        core = { x: width * 0.62, y: height * 0.5, r: 27, damageFlash: 0, recoveryFlash: 0 };
         path = [
           { x: -20, y: height * 0.18 },
           { x: width * 0.18, y: height * 0.18 },
@@ -690,10 +712,34 @@
         integrityBar.style.width = pct + "%";
         integrityText.textContent = pct + "%";
         integrityBar.style.background = pct < 35 ? "var(--red)" : pct < 70 ? "var(--amber)" : "var(--green)";
+        blockedCountEl.textContent = String(hostilesNeutralized).padStart(3, "0");
+        updateObjectiveHUD(lastTime);
         document.querySelectorAll(".defense").forEach(button => {
           const cost = Number(button.dataset.cost);
           button.disabled = credits < cost;
         });
+      }
+
+      function updateObjectiveHUD(time) {
+        const status = objectiveFeedbackUntil > time ? objectiveFeedback :
+          integrity <= 25 ? "UPLINK CRITICAL" :
+          integrity < 70 ? "SIGNAL DEGRADED" : "UPLINK STABLE";
+        objectiveStatusEl.textContent = status;
+        networkStatusEl.textContent = integrity <= 25 ? "CRITICAL" : integrity < 70 ? "DEGRADED" : "UPLINK STABLE";
+        objectiveStatusEl.style.color = objectiveFeedbackUntil > time && objectiveFeedback.indexOf("BREACH") >= 0 ? "var(--red)" :
+          integrity <= 25 ? "var(--red)" : integrity < 70 ? "var(--amber)" : "var(--cyan)";
+      }
+
+      function recoverIntegrity(amount, time) {
+        const recovered = Math.min(amount, 100 - integrity);
+        if (recovered <= 0) return 0;
+        integrity += recovered;
+        core.recoveryFlash = 1;
+        objectiveFeedback = "SIGNAL RECOVERY +" + recovered + "%";
+        objectiveFeedbackUntil = time + 1800;
+        ripples.push({ x: core.x, y: core.y, radius: 12, life: 1.15, color: "#53f5ff" });
+        updateHUD();
+        return recovered;
       }
 
       function updateJammerHUD(time) {
@@ -803,6 +849,10 @@
           showMessage("KEEP CLEAR OF THE PILOT DRONE");
           return;
         }
+        if (Math.hypot(core.x - x, core.y - y) < core.r + 42) {
+          showMessage("KEEP CLEAR OF THE CENTRAL UPLINK");
+          return;
+        }
 
         const onPath = path.some((a, i) => {
           if (i === path.length - 1) return false;
@@ -869,6 +919,8 @@
           }
         }
 
+        drawSignalNetwork(time);
+
         const routeLength = pathLength();
         for (let pulse = 0; pulse < 4; pulse++) {
           const distance = (time * 0.045 + pulse * routeLength / 4) % routeLength;
@@ -886,6 +938,49 @@
 
         drawCommsTower(width * 0.82, height * 0.76, 0.86, time);
         drawCommsTower(width * 0.85, height * 0.19, 0.62, time + 1700);
+        ctx.restore();
+      }
+
+      function drawSignalNetwork(time) {
+        const nodes = path.slice(1, -1);
+        const towerX = core.x;
+        const towerY = core.y - 15;
+        ctx.save();
+        ctx.setLineDash([2, 8]);
+        ctx.lineWidth = 1;
+        for (let i = 0; i < nodes.length; i++) {
+          const node = nodes[i];
+          ctx.globalAlpha = 0.18 + (Math.sin(time * 0.002 + i) + 1) * 0.08;
+          ctx.strokeStyle = i % 2 ? "#a981ff" : "#53f5ff";
+          ctx.beginPath();
+          ctx.moveTo(node.x, node.y);
+          ctx.lineTo(towerX, towerY);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        for (let i = 0; i < nodes.length; i++) {
+          const node = nodes[i];
+          const color = i % 2 ? "#a981ff" : "#53f5ff";
+          const pulse = (time * 0.00018 + i * 0.23) % 1;
+          const packetX = towerX + (node.x - towerX) * pulse;
+          const packetY = towerY + (node.y - towerY) * pulse;
+          ctx.globalAlpha = 0.58;
+          ctx.fillStyle = color;
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = color;
+          ctx.beginPath();
+          ctx.arc(packetX, packetY, 2, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = 0.56 + (Math.sin(time * 0.004 + i) + 1) * 0.14;
+          ctx.strokeStyle = color;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, 5 + Math.sin(time * 0.003 + i) * 1.2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.fillRect(node.x - 1.5, node.y - 1.5, 3, 3);
+        }
         ctx.restore();
       }
 
@@ -975,23 +1070,59 @@
         ctx.translate(core.x, core.y);
         const pulse = 1 + Math.sin(time * 0.003) * 0.04;
         ctx.scale(pulse, pulse);
-        ctx.strokeStyle = "rgba(150,105,255,0.34)";
+        const underAttack = core.damageFlash > 0;
+        const glowColor = underAttack ? "#ef776f" : "#53f5ff";
+        ctx.shadowBlur = 18 + core.recoveryFlash * 12 + core.damageFlash * 16;
+        ctx.shadowColor = glowColor;
+        ctx.fillStyle = "rgba(15, 20, 66, 0.9)";
+        ctx.strokeStyle = glowColor;
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(0, 0, 34, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = "#53f5ff";
-        ctx.beginPath();
-        ctx.arc(0, 0, 20, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = "rgba(83,245,255,0.14)";
-        ctx.beginPath();
-        ctx.moveTo(0, -13); ctx.lineTo(12, 0); ctx.lineTo(0, 13); ctx.lineTo(-12, 0); ctx.closePath();
+        ctx.ellipse(0, 22, 38, 12, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "#e3d8ff";
+        ctx.stroke();
+
         ctx.beginPath();
-        ctx.arc(0, 0, 3, 0, Math.PI * 2);
+        ctx.moveTo(-26, 22); ctx.lineTo(-17, 12); ctx.lineTo(-10, 17); ctx.lineTo(0, 12);
+        ctx.lineTo(10, 17); ctx.lineTo(17, 12); ctx.lineTo(26, 22); ctx.lineTo(18, 30);
+        ctx.lineTo(-18, 30); ctx.closePath();
         ctx.fill();
+        ctx.stroke();
+
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.moveTo(-15, 19); ctx.lineTo(-7, -21); ctx.lineTo(0, -57); ctx.lineTo(7, -21); ctx.lineTo(15, 19);
+        ctx.moveTo(-12, 2); ctx.lineTo(12, 2);
+        ctx.moveTo(-9, -15); ctx.lineTo(9, -15);
+        ctx.moveTo(-5, -34); ctx.lineTo(5, -34);
+        ctx.moveTo(-3, -48); ctx.lineTo(3, -48);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-9, -15); ctx.lineTo(9, 2);
+        ctx.moveTo(9, -15); ctx.lineTo(-9, 2);
+        ctx.stroke();
+
+        ctx.shadowBlur = 14;
+        ctx.strokeStyle = core.recoveryFlash > 0 ? "#53f5ff" : glowColor;
+        ctx.beginPath();
+        ctx.arc(0, -22, 20, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = underAttack ? "rgba(239,119,111,0.28)" : "rgba(83,245,255,0.2)";
+        ctx.beginPath();
+        ctx.moveTo(0, -34); ctx.lineTo(12, -22); ctx.lineTo(0, -10); ctx.lineTo(-12, -22); ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = underAttack ? "#fff0ef" : "#e3ffff";
+        ctx.beginPath();
+        ctx.arc(0, -22, 4 + Math.sin(time * 0.008) * 1.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.72;
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#c8d3ff";
+        ctx.font = "7px Courier New";
+        ctx.textAlign = "left";
+        ctx.fillText("CENTRAL UPLINK", 25, -36);
+        ctx.fillText(Math.round(Math.max(0, integrity)) + "% SIGNAL", 25, -26);
         ctx.restore();
       }
 
@@ -1295,6 +1426,8 @@
         if (!running) return;
         updatePlayer(dt);
         updateJammer(dt, time);
+        core.damageFlash = Math.max(0, core.damageFlash - dt * 0.0014);
+        core.recoveryFlash = Math.max(0, core.recoveryFlash - dt * 0.0012);
         waveTimer += dt;
         spawnTimer += dt;
         const interval = Math.max(520, 1250 - wave * 85);
@@ -1307,7 +1440,10 @@
           waveTimer = 0;
           credits += 75;
           waveName.textContent = "WAVE " + String(wave).padStart(2, "0") + " ACTIVE";
-          showMessage("WAVE CLEARED // BONUS 75 CREDITS");
+          const recovered = recoverIntegrity(8, time);
+          showMessage(recovered ?
+            "WAVE SECURED // +75 CREDITS // UPLINK +" + recovered + "%" :
+            "WAVE SECURED // BONUS 75 CREDITS");
           updateHUD();
         }
 
@@ -1316,8 +1452,13 @@
           if (enemy.jammedUntil <= time) enemy.distance += enemy.speed * dt / 1000;
           if (enemy.distance >= pathLength()) {
             enemies.splice(i, 1);
-            integrity -= enemy.strong ? 18 : 10;
+            const damage = enemy.strong ? 18 : 10;
+            integrity = Math.max(0, integrity - damage);
+            core.damageFlash = 1;
+            objectiveFeedback = "SIGNAL BREACH -" + damage + "%";
+            objectiveFeedbackUntil = time + 1800;
             ripples.push({ x: core.x, y: core.y, radius: 16, life: 1, color: "#ef776f" });
+            showMessage("UPLINK BREACH // -" + damage + "% SIGNAL");
             updateHUD();
             if (integrity <= 0) endGame();
           }
@@ -1344,6 +1485,8 @@
             if (target.hp <= 0) {
               score += target.strong ? 180 : 100;
               credits += target.strong ? 18 : 12;
+              hostilesNeutralized++;
+              recoverIntegrity(2, time);
               for (let k = 0; k < 8; k++) particles.push({
                 x: p.x, y: p.y,
                 vx: (Math.random() - 0.5) * 40,
@@ -1405,6 +1548,7 @@
         const dt = Math.min(33, time - lastTime || 16);
         lastTime = time;
         update(dt, time);
+        updateObjectiveHUD(time);
         render(time);
         requestAnimationFrame(loop);
       }
@@ -1424,17 +1568,19 @@
 
       function resetGame() {
         enemies = []; towers = []; shots = []; particles = []; ripples = [];
-        credits = 280; score = 0; integrity = 100; wave = 1;
+        credits = 280; score = 0; integrity = 100; wave = 1; hostilesNeutralized = 0;
+        objectiveFeedback = ""; objectiveFeedbackUntil = 0;
         jammerEnergy = JAMMER.maxEnergy;
         jammerReadyAt = 0;
         jammerPulse = null;
+        core.damageFlash = 0; core.recoveryFlash = 0;
         player.x = width * 0.1; player.y = height * 0.86;
         player.vx = 0; player.vy = 0; player.angle = 0; player.impact = 0;
         heldKeys.clear();
         spawnTimer = 0; waveTimer = 0; running = true;
         waveName.textContent = "WAVE 01 ACTIVE";
         overlay.querySelector("h1").textContent = "SIGNAL DEFENSE";
-        overlay.querySelector("p").innerHTML = "Pilot with WASD / arrows. Deploy defense modules.<br>Tap Space to block hostile signals.";
+        overlay.querySelector("p").innerHTML = "Protect the central uplink. Pilot with WASD / arrows.<br>Deploy defenses. Tap Space to block hostile signals.";
         updateHUD();
         updateJammerHUD(lastTime);
       }
