@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>G0465 // Signal Defense</title>
+  <style>
+    :root {
+      --ink: #070817;
+      --panel: rgba(10, 12, 34, 0.88);
+      --cyan: #53f5ff;
+      --green: #48cfff;
+      --amber: #bd83ff;
+      --red: #ef776f;
+      --line: rgba(83, 145, 255, 0.22);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--ink);
+      color: #e1e7ff;
+      font-family: "Courier New", Courier, monospace;
+    }
+
+    body {
+      background:
+        radial-gradient(ellipse at 68% 42%, rgba(74, 39, 173, 0.2), transparent 40%),
+        radial-gradient(ellipse at 35% 78%, rgba(0, 164, 220, 0.12), transparent 42%),
+        linear-gradient(135deg, #070817 0%, #10112c 48%, #080b20 100%);
+      background-size: 140% 140%;
+      animation: nebula-drift 18s ease-in-out infinite alternate;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(106, 133, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(106, 133, 255, 0.035) 1px, transparent 1px);
+      background-size: 34px 34px;
+      mask-image: radial-gradient(circle, black 20%, transparent 86%);
+      animation: grid-breathe 7s ease-in-out infinite alternate;
+    }
+
+    @keyframes nebula-drift {
+      from { background-position: 0% 50%; }
+      to { background-position: 100% 50%; }
+    }
+    @keyframes grid-breathe {
+      from { opacity: 0.45; }
+      to { opacity: 1; }
+    }
+    @keyframes holo-flicker {
+      0%, 100% { opacity: 0.82; }
+      48% { opacity: 1; }
+      50% { opacity: 0.68; }
+      53% { opacity: 0.94; }
+    }
+
+    #game-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 600px;
+    }
+
+    #topbar {
+      position: absolute;
+      z-index: 20;
+      top: 22px;
+      left: 32px;
+      right: 32px;
+      height: 72px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border: 1px solid var(--cyan);
+      transform: rotate(45deg);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 22px rgba(83, 245, 255, 0.18), 0 0 45px rgba(137, 83, 255, 0.12);
+      animation: holo-flicker 5s infinite;
+    }
+
+    .brand-mark::after {
+      content: "";
+      width: 14px;
+      height: 14px;
+      border: 1px solid var(--cyan);
+    }
+
+    .brand-text { margin-left: 7px; }
+    .brand-text strong {
+      display: block;
+      color: #f0f3ff;
+      font-size: 15px;
+      letter-spacing: 4px;
+    }
+    .brand-text span {
+      color: #8790c0;
+      font-size: 9px;
+      letter-spacing: 2px;
+    }
+
+    .status-center {
+      text-align: center;
+      color: var(--cyan);
+      font-size: 10px;
+      letter-spacing: 3px;
+    }
+    .status-center b {
+      display: block;
+      margin-top: 6px;
+      color: #e3eaff;
+      font-size: 11px;
+      letter-spacing: 2px;
+    }
+
+    .stats {
+      justify-self: end;
+      display: flex;
+      height: 46px;
+      border: 1px solid var(--line);
+    }
+
+    .stat {
+      min-width: 82px;
+      padding: 7px 12px;
+      border-right: 1px solid var(--line);
+    }
+    .stat:last-child { border-right: 0; }
+    .stat label {
+      display: block;
+      color: #8790bd;
+      font-size: 8px;
+      letter-spacing: 2px;
+    }
+    .stat value {
+      display: block;
+      margin-top: 4px;
+      color: #e5f7ff;
+      font-size: 15px;
+    }
+
+    #left-panel {
+      position: absolute;
+      z-index: 10;
+      left: 32px;
+      top: 116px;
+      bottom: 32px;
+      width: 190px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+    }
+
+    .panel-title {
+      height: 34px;
+      padding: 11px 12px 0;
+      color: #98a5d6;
+      font-size: 8px;
+      letter-spacing: 2px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    #defenses { padding: 8px; }
+
+    .defense {
+      width: 100%;
+      height: 56px;
+      margin: 0 0 7px;
+      display: grid;
+      grid-template-columns: 44px 1fr auto;
+      align-items: center;
+      border: 1px solid rgba(83, 145, 255, 0.12);
+      background: linear-gradient(110deg, rgba(83, 145, 255, 0.055), rgba(151, 87, 255, 0.025));
+      color: #d3ddff;
+      cursor: pointer;
+      text-align: left;
+      font-family: inherit;
+      transition: 150ms ease;
+    }
+    .defense:hover, .defense.active {
+      border-color: var(--cyan);
+      background: linear-gradient(110deg, rgba(83, 245, 255, 0.12), rgba(151, 87, 255, 0.1));
+      box-shadow: inset 3px 0 0 var(--cyan);
+    }
+    .defense:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .defense-icon {
+      width: 32px;
+      height: 32px;
+      margin-left: 7px;
+      border: 1px solid #5366b3;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      color: var(--cyan);
+    }
+    .defense-name {
+      font-size: 9px;
+      letter-spacing: 1px;
+    }
+    .defense-name small {
+      display: block;
+      margin-top: 5px;
+      color: #8992c4;
+      font-size: 7px;
+    }
+    .defense-cost {
+      margin-right: 8px;
+      color: var(--amber);
+      font-size: 9px;
+    }
+
+    #integrity { margin-top: auto; padding: 10px 12px 12px; }
+    .integrity-head {
+      display: flex;
+      justify-content: space-between;
+      color: #89aaa1;
+      font-size: 8px;
+      letter-spacing: 1px;
+    }
+    .integrity-head span:last-child { color: var(--green); }
+    .integrity-track {
+      height: 5px;
+      margin-top: 9px;
+      background: #191b3b;
+    }
+    #integrity-bar {
+      width: 100%;
+      height: 100%;
+      background: var(--green);
+      box-shadow: 0 0 12px rgba(83, 245, 255, 0.5);
+      transition: width 250ms ease, background 250ms ease;
+    }
+
+    #canvas-wrap {
+      position: absolute;
+      z-index: 2;
+      left: 238px;
+      right: 32px;
+      top: 116px;
+      bottom: 32px;
+      border: 1px solid var(--line);
+      background:
+        radial-gradient(ellipse at 50% 60%, rgba(63, 52, 164, 0.12), transparent 60%),
+        linear-gradient(145deg, rgba(5, 8, 24, 0.52), rgba(12, 13, 37, 0.76));
+      overflow: hidden;
+      box-shadow: inset 0 0 90px rgba(55, 75, 235, 0.1), 0 0 32px rgba(60, 80, 255, 0.06);
+    }
+
+    #canvas-wrap::before,
+    #canvas-wrap::after {
+      content: "";
+      position: absolute;
+      z-index: 5;
+      width: 22px;
+      height: 22px;
+      pointer-events: none;
+    }
+    #canvas-wrap::before {
+      left: 7px;
+      top: 7px;
+      border-left: 1px solid var(--cyan);
+      border-top: 1px solid var(--cyan);
+      filter: drop-shadow(0 0 5px var(--cyan));
+    }
+    #canvas-wrap::after {
+      right: 7px;
+      bottom: 7px;
+      border-right: 1px solid var(--cyan);
+      border-bottom: 1px solid var(--cyan);
+      filter: drop-shadow(0 0 5px var(--cyan));
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    #wave-banner {
+      position: absolute;
+      z-index: 8;
+      top: 17px;
+      left: 50%;
+      transform: translateX(-50%);
+      min-width: 180px;
+      text-align: center;
+      color: #9b9fd4;
+      font-size: 8px;
+      letter-spacing: 3px;
+      pointer-events: none;
+    }
+    #wave-banner strong {
+      display: block;
+      margin-top: 5px;
+      color: #e5e9ff;
+      font-size: 11px;
+      letter-spacing: 2px;
+    }
+
+    #start-overlay {
+      position: absolute;
+      z-index: 30;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(ellipse at center, rgba(9, 10, 30, 0.72), rgba(4, 5, 17, 0.91));
+      backdrop-filter: blur(5px);
+      transition: opacity 220ms ease;
+    }
+    #start-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .start-card {
+      width: 390px;
+      padding: 34px 42px 38px;
+      border: 1px solid rgba(83, 245, 255, 0.4);
+      background: linear-gradient(145deg, rgba(14, 17, 48, 0.97), rgba(9, 11, 34, 0.97));
+      text-align: center;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.58), 0 0 60px rgba(83, 92, 255, 0.12), inset 0 0 32px rgba(83, 245, 255, 0.035);
+    }
+    .start-card .eyebrow {
+      color: var(--cyan);
+      font-size: 8px;
+      letter-spacing: 5px;
+    }
+    .start-card h1 {
+      margin: 14px 0 8px;
+      color: #f0f1ff;
+      text-shadow: 0 0 24px rgba(83, 245, 255, 0.25);
+      font-size: 27px;
+      letter-spacing: 7px;
+    }
+    .start-card p {
+      margin: 0 0 24px;
+      color: #a0a5cc;
+      font-size: 9px;
+      line-height: 1.8;
+      letter-spacing: 1px;
+    }
+    #start-button {
+      width: 100%;
+      height: 48px;
+      border: 1px solid var(--cyan);
+      background: rgba(83, 245, 255, 0.08);
+      color: var(--cyan);
+      font-family: inherit;
+      font-size: 10px;
+      letter-spacing: 4px;
+      cursor: pointer;
+    }
+    #start-button:hover {
+      background: var(--cyan);
+      color: #071321;
+      box-shadow: 0 0 28px rgba(83, 245, 255, 0.38);
+    }
+
+    #message {
+      position: absolute;
+      z-index: 12;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%) translateY(12px);
+      padding: 8px 14px;
+      border: 1px solid var(--line);
+      background: rgba(8, 10, 31, 0.95);
+      color: #b6c1ee;
+      font-size: 8px;
+      letter-spacing: 1px;
+      opacity: 0;
+      transition: 180ms ease;
+      pointer-events: none;
+    }
+    #message.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 900px) {
+      #topbar { left: 16px; right: 16px; }
+      #left-panel { left: 16px; width: 150px; }
+      #canvas-wrap { left: 176px; right: 16px; }
+      .stat { min-width: 68px; }
+      .status-center { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main id="game-shell">
+    <header id="topbar">
+      <div class="brand">
+        <div class="brand-mark"></div>
+        <div class="brand-text">
+          <strong>G0465</strong>
+          <span>SIGNAL DEFENSE SYSTEM</span>
+        </div>
+      </div>
+      <div class="status-center">NETWORK STATUS<b>LINK SECURE</b></div>
+      <div class="stats">
+        <div class="stat"><label>SCORE</label><value id="score">000000</value></div>
+        <div class="stat"><label>WAVE</label><value id="wave">01</value></div>
+        <div class="stat"><label>CREDITS</label><value id="credits">280</value></div>
+      </div>
+    </header>
+
+    <aside id="left-panel">
+      <div class="panel">
+        <div class="panel-title">DEFENSE MODULES</div>
+        <div id="defenses">
+          <button class="defense active" data-type="pulse" data-cost="60">
+            <span class="defense-icon">◉</span>
+            <span class="defense-name">PULSE NODE<small>SHORT RANGE</small></span>
+            <span class="defense-cost">60</span>
+          </button>
+          <button class="defense" data-type="beam" data-cost="95">
+            <span class="defense-icon">⌁</span>
+            <span class="defense-name">BEAM ARRAY<small>PRECISION</small></span>
+            <span class="defense-cost">95</span>
+          </button>
+          <button class="defense" data-type="ion" data-cost="140">
+            <span class="defense-icon">⬡</span>
+            <span class="defense-name">ION CORE<small>AREA CONTROL</small></span>
+            <span class="defense-cost">140</span>
+          </button>
+        </div>
+      </div>
+      <div class="panel" id="integrity">
+        <div class="integrity-head"><span>CORE INTEGRITY</span><span id="integrity-text">100%</span></div>
+        <div class="integrity-track"><div id="integrity-bar"></div></div>
+      </div>
+    </aside>
+
+    <section id="canvas-wrap">
+      <canvas id="game"></canvas>
+      <div id="wave-banner">SECTOR 7G<strong id="wave-name">AWAITING CONTACT</strong></div>
+      <div id="message"></div>
+    </section>
+
+    <div id="start-overlay">
+      <div class="start-card">
+        <div class="eyebrow">OPERATION G0465</div>
+        <h1>SIGNAL DEFENSE</h1>
+        <p>Protect the core node. Deploy defense modules<br>and stop hostile signals before they breach.</p>
+        <button id="start-button">INITIALIZE DEFENSE</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const wrap = document.getElementById("canvas-wrap");
+      const overlay = document.getElementById("start-overlay");
+      const startButton = document.getElementById("start-button");
+      const scoreEl = document.getElementById("score");
+      const waveEl = document.getElementById("wave");
+      const creditsEl = document.getElementById("credits");
+      const integrityBar = document.getElementById("integrity-bar");
+      const integrityText = document.getElementById("integrity-text");
+      const waveName = document.getElementById("wave-name");
+      const messageEl = document.getElementById("message");
+
+      const TYPES = {
+        pulse: { cost: 60, range: 92, damage: 13, cooldown: 420, color: "#53f5ff" },
+        beam: { cost: 95, range: 150, damage: 24, cooldown: 680, color: "#528cff" },
+        ion: { cost: 140, range: 78, damage: 9, cooldown: 260, color: "#bd83ff" }
+      };
+
+      let width = 0, height = 0, dpr = 1;
+      let running = false, selected = "pulse", credits = 280, score = 0;
+      let integrity = 100, wave = 1, spawnTimer = 0, waveTimer = 0;
+      let enemies = [], towers = [], shots = [], particles = [], ripples = [], ambient = [];
+      let lastTime = 0, messageTimer = 0;
+      let core, path;
+
+      function resize() {
+        const rect = wrap.getBoundingClientRect();
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = rect.width;
+        height = rect.height;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        buildPath();
+        ambient = Array.from({ length: Math.min(64, Math.max(28, Math.floor(width * height / 15000))) }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          size: 0.6 + Math.random() * 1.6,
+          phase: Math.random() * Math.PI * 2,
+          drift: 3 + Math.random() * 9,
+          color: Math.random() > 0.5 ? "#55eaff" : "#a981ff"
+        }));
+      }
+
+      function buildPath() {
+        core = { x: width - 76, y: height * 0.5, r: 24 };
+        path = [
+          { x: -20, y: height * 0.18 },
+          { x: width * 0.18, y: height * 0.18 },
+          { x: width * 0.18, y: height * 0.72 },
+          { x: width * 0.48, y: height * 0.72 },
+          { x: width * 0.48, y: height * 0.34 },
+          { x: width * 0.73, y: height * 0.34 },
+          { x: core.x, y: core.y }
+        ];
+      }
+
+      function segmentLength(a, b) {
+        return Math.hypot(b.x - a.x, b.y - a.y);
+      }
+
+      function getPathPoint(distance) {
+        let remaining = distance;
+        for (let i = 0; i < path.length - 1; i++) {
+          const a = path[i], b = path[i + 1];
+          const len = segmentLength(a, b);
+          if (remaining <= len) {
+            const t = len ? remaining / len : 0;
+            return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, angle: Math.atan2(b.y - a.y, b.x - a.x) };
+          }
+          remaining -= len;
+        }
+        return { x: core.x, y: core.y, angle: 0 };
+      }
+
+      function pathLength() {
+        let total = 0;
+        for (let i = 0; i < path.length - 1; i++) total += segmentLength(path[i], path[i + 1]);
+        return total;
+      }
+
+      function showMessage(text) {
+        messageEl.textContent = text;
+        messageEl.classList.add("visible");
+        clearTimeout(messageTimer);
+        messageTimer = setTimeout(() => messageEl.classList.remove("visible"), 1600);
+      }
+
+      function updateHUD() {
+        scoreEl.textContent = String(score).padStart(6, "0");
+        waveEl.textContent = String(wave).padStart(2, "0");
+        creditsEl.textContent = String(credits);
+        const pct = Math.max(0, integrity);
+        integrityBar.style.width = pct + "%";
+        integrityText.textContent = pct + "%";
+        integrityBar.style.background = pct < 35 ? "var(--red)" : pct < 70 ? "var(--amber)" : "var(--green)";
+        document.querySelectorAll(".defense").forEach(button => {
+          const cost = Number(button.dataset.cost);
+          button.disabled = credits < cost;
+        });
+      }
+
+      function spawnEnemy() {
+        const strong = wave >= 3 && Math.random() > 0.72;
+        const hp = (strong ? 72 : 38) + wave * 8;
+        enemies.push({
+          distance: 0,
+          hp,
+          maxHp: hp,
+          speed: (strong ? 24 : 32) + wave * 1.5,
+          radius: strong ? 9 : 7,
+          strong,
+          pulse: Math.random() * 6
+        });
+      }
+
+      function placeTower(clientX, clientY) {
+        if (!running) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const y = clientY - rect.top;
+        const type = TYPES[selected];
+        if (credits < type.cost) {
+          showMessage("INSUFFICIENT CREDITS");
+          return;
+        }
+        if (x < 35 || x > width - 35 || y < 35 || y > height - 35) return;
+
+        const tooClose = towers.some(t => Math.hypot(t.x - x, t.y - y) < 38);
+        if (tooClose) {
+          showMessage("DEPLOYMENT SPACE OCCUPIED");
+          return;
+        }
+
+        const onPath = path.some((a, i) => {
+          if (i === path.length - 1) return false;
+          const b = path[i + 1];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const t = ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy);
+          const k = Math.max(0, Math.min(1, t));
+          return Math.hypot(x - (a.x + k * dx), y - (a.y + k * dy)) < 28;
+        });
+        if (onPath) {
+          showMessage("SIGNAL PATH MUST REMAIN CLEAR");
+          return;
+        }
+
+        credits -= type.cost;
+        towers.push({ x, y, type: selected, lastShot: -1000, angle: 0 });
+        ripples.push({ x, y, radius: 8, life: 1, color: type.color });
+        updateHUD();
+        showMessage("DEFENSE MODULE DEPLOYED");
+      }
+
+      function drawGridDetails(time) {
+        ctx.save();
+        const horizon = height * 0.3;
+        const vanishingX = width * 0.53;
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(105,119,255,0.11)";
+        for (let i = -10; i <= 10; i++) {
+          ctx.beginPath();
+          ctx.moveTo(vanishingX + i * 4, horizon);
+          ctx.lineTo(vanishingX + i * width * 0.12, height);
+          ctx.stroke();
+        }
+        for (let i = 0; i < 13; i++) {
+          const progress = i / 12;
+          const y = horizon + Math.pow(progress, 1.65) * (height - horizon);
+          ctx.globalAlpha = 0.12 + progress * 0.22;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(width, y);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = "#7457ff";
+        ctx.strokeStyle = "rgba(106,122,255,0.16)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 7]);
+        ctx.beginPath();
+        ctx.moveTo(path[0].x, path[0].y);
+        for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.setLineDash([]);
+
+        for (let i = 0; i < path.length - 1; i++) {
+          const a = path[i], b = path[i + 1];
+          const len = segmentLength(a, b);
+          for (let d = 0; d < len; d += 22) {
+            const t = d / len;
+            ctx.fillStyle = "rgba(83,220,255,0.32)";
+            ctx.fillRect(a.x + (b.x - a.x) * t - 1, a.y + (b.y - a.y) * t - 1, 2, 2);
+          }
+        }
+
+        const routeLength = pathLength();
+        for (let pulse = 0; pulse < 4; pulse++) {
+          const distance = (time * 0.045 + pulse * routeLength / 4) % routeLength;
+          const point = getPathPoint(distance);
+          ctx.globalAlpha = 0.72;
+          ctx.shadowBlur = 14;
+          ctx.shadowColor = pulse % 2 ? "#a981ff" : "#53f5ff";
+          ctx.fillStyle = pulse % 2 ? "#a981ff" : "#53f5ff";
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+
+        drawCommsTower(width * 0.82, height * 0.76, 0.86, time);
+        drawCommsTower(width * 0.85, height * 0.19, 0.62, time + 1700);
+        ctx.restore();
+      }
+
+      function drawCommsTower(x, y, scale, time) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = 0.64;
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = "#5f7dff";
+        ctx.strokeStyle = "#7095ff";
+        ctx.fillStyle = "rgba(36, 42, 110, 0.42)";
+        ctx.lineWidth = 1;
+
+        ctx.beginPath();
+        ctx.moveTo(-17, 0); ctx.lineTo(13, 0); ctx.lineTo(7, -9); ctx.lineTo(-10, -9); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-8, -9); ctx.lineTo(0, -72); ctx.lineTo(8, -9);
+        ctx.moveTo(-6, -27); ctx.lineTo(6, -27);
+        ctx.moveTo(-4, -45); ctx.lineTo(4, -45);
+        ctx.moveTo(-2, -60); ctx.lineTo(2, -60);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#53f5ff";
+        ctx.beginPath();
+        ctx.moveTo(-5, -29); ctx.lineTo(5, -43);
+        ctx.moveTo(5, -29); ctx.lineTo(-5, -43);
+        ctx.stroke();
+        ctx.fillStyle = "#53f5ff";
+        ctx.beginPath();
+        ctx.arc(0, -73, 2 + Math.sin(time * 0.004) * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (let ring = 0; ring < 3; ring++) {
+          const radius = 13 + ring * 9;
+          ctx.globalAlpha = 0.32 - ring * 0.07;
+          ctx.beginPath();
+          ctx.arc(0, -73, radius, -Math.PI * 0.82, -Math.PI * 0.18);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 0.48;
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#9ca9ff";
+        ctx.font = "7px Courier New";
+        ctx.fillText("COMMS // " + (scale > 0.7 ? "A1" : "B2"), 13, -65);
+        ctx.restore();
+      }
+
+      function drawAmbient(time) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (let i = 0; i < ambient.length; i++) {
+          const particle = ambient[i];
+          const x = (particle.x + time * particle.drift * 0.006) % width;
+          const y = particle.y + Math.sin(time * 0.0007 + particle.phase) * 8;
+          const alpha = 0.2 + (Math.sin(time * 0.002 + particle.phase) + 1) * 0.22;
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = particle.color;
+          ctx.shadowBlur = 8;
+          ctx.shadowColor = particle.color;
+          ctx.beginPath();
+          ctx.arc(x, y, particle.size, 0, Math.PI * 2);
+          ctx.fill();
+
+          for (let j = i + 1; j < ambient.length; j++) {
+            const other = ambient[j];
+            const ox = (other.x + time * other.drift * 0.006) % width;
+            const oy = other.y + Math.sin(time * 0.0007 + other.phase) * 8;
+            const distance = Math.hypot(x - ox, y - oy);
+            if (distance < 72) {
+              ctx.globalAlpha = (1 - distance / 72) * 0.12;
+              ctx.strokeStyle = "#8190ff";
+              ctx.lineWidth = 0.6;
+              ctx.beginPath();
+              ctx.moveTo(x, y);
+              ctx.lineTo(ox, oy);
+              ctx.stroke();
+            }
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawCore(time) {
+        ctx.save();
+        ctx.translate(core.x, core.y);
+        const pulse = 1 + Math.sin(time * 0.003) * 0.04;
+        ctx.scale(pulse, pulse);
+        ctx.strokeStyle = "rgba(150,105,255,0.34)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, 34, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = "#53f5ff";
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(83,245,255,0.14)";
+        ctx.beginPath();
+        ctx.moveTo(0, -13); ctx.lineTo(12, 0); ctx.lineTo(0, 13); ctx.lineTo(-12, 0); ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#e3d8ff";
+        ctx.beginPath();
+        ctx.arc(0, 0, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawTower(tower, time) {
+        const type = TYPES[tower.type];
+        ctx.save();
+        ctx.translate(tower.x, tower.y);
+        ctx.strokeStyle = type.color;
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = type.color;
+        ctx.fillStyle = "rgba(12, 14, 43, 0.96)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-15, -7);
+        ctx.lineTo(0, -15);
+        ctx.lineTo(15, -7);
+        ctx.lineTo(15, 5);
+        ctx.lineTo(0, 13);
+        ctx.lineTo(-15, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "rgba(110,130,255,0.24)";
+        ctx.beginPath();
+        ctx.arc(0, 0, type.range, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.save();
+        ctx.rotate(tower.angle);
+        ctx.strokeStyle = type.color;
+        ctx.globalAlpha = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(0, -3);
+        ctx.lineTo(10, -9);
+        ctx.lineTo(10, -17);
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = type.color;
+        ctx.beginPath();
+        if (tower.type === "pulse") ctx.arc(0, -4, 5 + Math.sin(time * 0.006) * 1, 0, Math.PI * 2);
+        if (tower.type === "beam") { ctx.moveTo(-6, -9); ctx.lineTo(6, -4); ctx.lineTo(-6, 1); ctx.closePath(); }
+        if (tower.type === "ion") { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; const r = i % 2 ? 5 : 8; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); }
+        ctx.fill();
+        ctx.globalAlpha = 0.4 + (Math.sin(time * 0.004) + 1) * 0.12;
+        ctx.strokeStyle = type.color;
+        ctx.beginPath();
+        ctx.ellipse(0, -17, 9 + Math.sin(time * 0.003) * 2, 3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawEnemy(enemy, time) {
+        const p = getPathPoint(enemy.distance);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        enemy.pulse += 0.04;
+        ctx.strokeStyle = enemy.strong ? "#ef776f" : "#a981ff";
+        ctx.fillStyle = "rgba(12,14,39,0.94)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(enemy.radius, 0);
+        ctx.lineTo(0, enemy.radius);
+        ctx.lineTo(-enemy.radius, 0);
+        ctx.lineTo(0, -enemy.radius);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = enemy.strong ? "#ef776f" : "#53f5ff";
+        ctx.fillRect(-2, -2, 4, 4);
+        ctx.restore();
+
+        const barW = 22;
+        ctx.fillStyle = "rgba(0,0,0,0.5)";
+        ctx.fillRect(p.x - barW / 2, p.y - enemy.radius - 9, barW, 2);
+        ctx.fillStyle = enemy.strong ? "#ef776f" : "#53f5ff";
+        ctx.fillRect(p.x - barW / 2, p.y - enemy.radius - 9, barW * Math.max(0, enemy.hp / enemy.maxHp), 2);
+      }
+
+      function update(dt, time) {
+        if (!running) return;
+        waveTimer += dt;
+        spawnTimer += dt;
+        const interval = Math.max(520, 1250 - wave * 85);
+        if (spawnTimer >= interval && waveTimer < 14500) {
+          spawnTimer = 0;
+          spawnEnemy();
+        }
+        if (waveTimer > 18000) {
+          wave++;
+          waveTimer = 0;
+          credits += 75;
+          waveName.textContent = "WAVE " + String(wave).padStart(2, "0") + " ACTIVE";
+          showMessage("WAVE CLEARED // BONUS 75 CREDITS");
+          updateHUD();
+        }
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const enemy = enemies[i];
+          enemy.distance += enemy.speed * dt / 1000;
+          if (enemy.distance >= pathLength()) {
+            enemies.splice(i, 1);
+            integrity -= enemy.strong ? 18 : 10;
+            ripples.push({ x: core.x, y: core.y, radius: 16, life: 1, color: "#ef776f" });
+            updateHUD();
+            if (integrity <= 0) endGame();
+          }
+        }
+
+        for (const tower of towers) {
+          const type = TYPES[tower.type];
+          if (time - tower.lastShot < type.cooldown) continue;
+          let target = null, targetDistance = Infinity;
+          for (const enemy of enemies) {
+            const p = getPathPoint(enemy.distance);
+            const d = Math.hypot(p.x - tower.x, p.y - tower.y);
+            if (d <= type.range && enemy.distance < targetDistance) {
+              target = enemy;
+              targetDistance = enemy.distance;
+            }
+          }
+          if (target) {
+            const p = getPathPoint(target.distance);
+            tower.angle = Math.atan2(p.y - tower.y, p.x - tower.x);
+            tower.lastShot = time;
+            shots.push({ x1: tower.x, y1: tower.y, x2: p.x, y2: p.y, life: 1, color: type.color });
+            target.hp -= type.damage;
+            if (target.hp <= 0) {
+              score += target.strong ? 180 : 100;
+              credits += target.strong ? 18 : 12;
+              for (let k = 0; k < 8; k++) particles.push({
+                x: p.x, y: p.y,
+                vx: (Math.random() - 0.5) * 40,
+                vy: (Math.random() - 0.5) * 40,
+                life: 1, color: type.color
+              });
+              const index = enemies.indexOf(target);
+              if (index >= 0) enemies.splice(index, 1);
+              updateHUD();
+            }
+          }
+        }
+
+        shots.forEach(s => s.life -= dt * 0.008);
+        shots = shots.filter(s => s.life > 0);
+        particles.forEach(p => { p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000; p.life -= dt * 0.002; });
+        particles = particles.filter(p => p.life > 0);
+        ripples.forEach(r => { r.radius += dt * 0.06; r.life -= dt * 0.0018; });
+        ripples = ripples.filter(r => r.life > 0);
+      }
+
+      function render(time) {
+        ctx.clearRect(0, 0, width, height);
+        drawGridDetails(time);
+        drawAmbient(time);
+        drawCore(time);
+        for (const tower of towers) drawTower(tower, time);
+        for (const enemy of enemies) drawEnemy(enemy, time);
+
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (const shot of shots) {
+          ctx.globalAlpha = Math.max(0, shot.life);
+          ctx.strokeStyle = shot.color;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(shot.x1, shot.y1);
+          ctx.lineTo(shot.x2, shot.y2);
+          ctx.stroke();
+        }
+        for (const particle of particles) {
+          ctx.globalAlpha = particle.life;
+          ctx.fillStyle = particle.color;
+          ctx.fillRect(particle.x, particle.y, 2, 2);
+        }
+        for (const ripple of ripples) {
+          ctx.globalAlpha = ripple.life;
+          ctx.strokeStyle = ripple.color;
+          ctx.beginPath();
+          ctx.arc(ripple.x, ripple.y, ripple.radius, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function loop(time) {
+        const dt = Math.min(33, time - lastTime || 16);
+        lastTime = time;
+        update(dt, time);
+        render(time);
+        requestAnimationFrame(loop);
+      }
+
+      function endGame() {
+        running = false;
+        integrity = 0;
+        updateHUD();
+        waveName.textContent = "CORE BREACH";
+        startButton.textContent = "REINITIALIZE DEFENSE";
+        overlay.querySelector("h1").textContent = "CORE OFFLINE";
+        overlay.querySelector("p").innerHTML = "Final score: " + String(score).padStart(6, "0") + "<br>Rebuild the defense network and try again.";
+        overlay.classList.remove("hidden");
+      }
+
+      function resetGame() {
+        enemies = []; towers = []; shots = []; particles = []; ripples = [];
+        credits = 280; score = 0; integrity = 100; wave = 1;
+        spawnTimer = 0; waveTimer = 0; running = true;
+        waveName.textContent = "WAVE 01 ACTIVE";
+        overlay.querySelector("h1").textContent = "SIGNAL DEFENSE";
+        overlay.querySelector("p").innerHTML = "Protect the core node. Deploy defense modules<br>and stop hostile signals before they breach.";
+        updateHUD();
+      }
+
+      document.querySelectorAll(".defense").forEach(button => {
+        button.addEventListener("click", () => {
+          document.querySelectorAll(".defense").forEach(b => b.classList.remove("active"));
+          button.classList.add("active");
+          selected = button.dataset.type;
+        });
+      });
+
+      canvas.addEventListener("pointerdown", event => placeTower(event.clientX, event.clientY));
+      startButton.addEventListener("click", () => {
+        resetGame();
+        overlay.classList.add("hidden");
+      });
+      window.addEventListener("resize", resize);
+      window.addEventListener("keydown", event => {
+        if (event.key === "1") document.querySelector('[data-type="pulse"]').click();
+        if (event.key === "2") document.querySelector('[data-type="beam"]').click();
+        if (event.key === "3") document.querySelector('[data-type="ion"]').click();
+        if (event.key === "Escape") {
+          running = false;
+          overlay.classList.remove("hidden");
+        }
+      });
+
+      resize();
+      updateHUD();
+      waveName.textContent = "AWAITING CONTACT";
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
