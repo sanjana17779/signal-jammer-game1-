@@ -410,6 +410,11 @@
       z-index: 8;
       left: 15px;
       bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px 10px;
+      max-width: calc(100% - 30px);
       color: #a7b3e8;
       font-size: 8px;
       letter-spacing: 1.5px;
@@ -417,7 +422,6 @@
       text-shadow: 0 0 10px rgba(83, 245, 255, 0.38);
     }
     #flight-hud strong {
-      margin-left: 9px;
       color: var(--cyan);
       font-weight: normal;
     }
@@ -485,7 +489,8 @@
       position: absolute;
       z-index: 12;
       left: 50%;
-      bottom: 18px;
+      bottom: 48px;
+      max-width: calc(100% - 30px);
       transform: translateX(-50%) translateY(12px);
       padding: 8px 14px;
       border: 1px solid var(--line);
@@ -493,6 +498,7 @@
       color: #b6c1ee;
       font-size: 8px;
       letter-spacing: 1px;
+      text-align: center;
       opacity: 0;
       transition: 180ms ease;
       pointer-events: none;
@@ -572,7 +578,7 @@
     <section id="canvas-wrap">
       <canvas id="game"></canvas>
       <div id="wave-banner">SECTOR 7G<strong id="wave-name">AWAITING CONTACT</strong></div>
-      <div id="flight-hud">PILOT DRONE <strong>WASD / ARROWS</strong><strong id="drone-speed">SPD 000</strong><strong>SPACE // JAM</strong></div>
+      <div id="flight-hud">PILOT DRONE <strong>WASD / ARROWS</strong><strong id="drone-speed">SPD 000</strong><strong id="dash-status">SHIFT // DASH</strong><strong>SPACE // JAM</strong></div>
       <div id="message"></div>
     </section>
 
@@ -580,7 +586,7 @@
       <div class="start-card">
         <div class="eyebrow">OPERATION G0465</div>
         <h1>SIGNAL DEFENSE</h1>
-        <p>Protect the central uplink. Pilot with WASD / arrows.<br>Deploy defenses. Tap Space to block hostile signals.</p>
+        <p>Protect the central uplink. Pilot with WASD / arrows.<br>Shift to dash-strike. Space blocks hostile signals.</p>
         <button id="start-button">INITIALIZE DEFENSE</button>
       </div>
     </div>
@@ -610,6 +616,7 @@
       const jammerStatus = document.getElementById("jammer-status");
       const jammerEnergyText = document.getElementById("jammer-energy-text");
       const jammerEnergyBar = document.getElementById("jammer-energy-bar");
+      const dashStatusEl = document.getElementById("dash-status");
 
       const TYPES = {
         pulse: { cost: 60, range: 92, damage: 13, cooldown: 420, color: "#53f5ff" },
@@ -624,6 +631,13 @@
         waveRadius: 168,
         waveDuration: 900,
         jamDuration: 1750
+      };
+      const DASH = {
+        duration: 420,
+        cooldown: 2200,
+        speed: 500,
+        damage: 34,
+        shieldRadius: 38
       };
       const ENEMY_TYPES = {
         interfaceDrone: {
@@ -658,6 +672,8 @@
       let jammerEnergy = JAMMER.maxEnergy;
       let jammerReadyAt = 0;
       let jammerPulse = null;
+      let screenShake = { startedAt: 0, duration: 0, strength: 0 };
+      let screenFlash = { startedAt: 0, duration: 0, color: "#53f5ff" };
 
       function resize() {
         const rect = wrap.getBoundingClientRect();
@@ -682,7 +698,16 @@
             disabledUntil: 0,
             hullRegenAt: 0,
             damageFlash: 0,
-            recoveryFlash: 0
+            recoveryFlash: 0,
+            dashStartedAt: -Infinity,
+            dashUntil: 0,
+            dashReadyAt: 0,
+            dashDirection: 0,
+            dashSpin: 0,
+            dashId: 0,
+            dashHitEnemies: new Set(),
+            trails: [],
+            trailTimer: 0
           };
         } else {
           player.x = Math.max(player.radius + 8, Math.min(width - player.radius - 8, player.x));
@@ -808,11 +833,92 @@
         playerHullBar.style.background = hull < 30 ? "var(--red)" : "linear-gradient(90deg, #a54bff, #53f5ff)";
       }
 
+      function triggerScreenShake(time, strength, duration) {
+        const remaining = screenShake.duration > 0 ?
+          Math.max(0, 1 - (time - screenShake.startedAt) / screenShake.duration) : 0;
+        screenShake = {
+          startedAt: time,
+          duration,
+          strength: Math.max(strength, screenShake.strength * remaining)
+        };
+      }
+
+      function emitParticles(x, y, count, color, speed, life) {
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const velocity = speed * (0.35 + Math.random() * 0.65);
+          particles.push({
+            x, y,
+            vx: Math.cos(angle) * velocity,
+            vy: Math.sin(angle) * velocity,
+            life: life * (0.65 + Math.random() * 0.55),
+            size: 1.2 + Math.random() * 2.4,
+            glow: 8,
+            color
+          });
+        }
+      }
+
+      function updateDashHUD(time) {
+        if (!running) {
+          const offline = integrity <= 0;
+          dashStatusEl.textContent = offline ? "DASH // OFFLINE" : "SHIFT // DASH";
+          dashStatusEl.style.color = offline ? "var(--red)" : "";
+          return;
+        }
+        if (time < player.dashUntil) {
+          dashStatusEl.textContent = "AEGIS // ACTIVE";
+          dashStatusEl.style.color = "var(--cyan)";
+        } else if (time < player.dashReadyAt) {
+          dashStatusEl.textContent = "DASH // " + ((player.dashReadyAt - time) / 1000).toFixed(1) + "s";
+          dashStatusEl.style.color = "var(--amber)";
+        } else {
+          dashStatusEl.textContent = "SHIFT // DASH";
+          dashStatusEl.style.color = "var(--cyan)";
+        }
+      }
+
+      function activateDash(time) {
+        if (!running || player.hull <= 0 || time < player.dashReadyAt) return;
+
+        const left = heldKeys.has("a") || heldKeys.has("arrowleft");
+        const right = heldKeys.has("d") || heldKeys.has("arrowright");
+        const up = heldKeys.has("w") || heldKeys.has("arrowup");
+        const down = heldKeys.has("s") || heldKeys.has("arrowdown");
+        let directionX = Number(right) - Number(left);
+        let directionY = Number(down) - Number(up);
+        const inputLength = Math.hypot(directionX, directionY);
+        if (inputLength > 0) {
+          directionX /= inputLength;
+          directionY /= inputLength;
+          player.dashDirection = Math.atan2(directionY, directionX);
+        } else if (Math.hypot(player.vx, player.vy) > 8) {
+          player.dashDirection = Math.atan2(player.vy, player.vx);
+        } else {
+          player.dashDirection = player.angle;
+        }
+
+        player.dashStartedAt = time;
+        player.dashUntil = time + DASH.duration;
+        player.dashReadyAt = time + DASH.cooldown;
+        player.dashSpin = 0;
+        player.dashId++;
+        player.dashHitEnemies = new Set();
+        player.vx = Math.cos(player.dashDirection) * DASH.speed * 0.55;
+        player.vy = Math.sin(player.dashDirection) * DASH.speed * 0.55;
+        triggerScreenShake(time, 2.2, 130);
+        screenFlash = { startedAt: time, duration: 150, color: "#53f5ff" };
+        emitParticles(player.x, player.y, 14, "#53f5ff", 110, 0.55);
+        updateDashHUD(time);
+        showMessage("AEGIS DASH // SHIELD ONLINE");
+      }
+
       function damagePlayer(amount, time) {
-        if (player.hull <= 0 || time < player.invulnerableUntil) return false;
+        if (player.hull <= 0 || time < player.invulnerableUntil || time < player.dashUntil) return false;
         player.hull = Math.max(0, player.hull - amount);
         player.damageFlash = 1;
         player.impact = 1;
+        triggerScreenShake(time, 3.8, 180);
         player.invulnerableUntil = time + 780;
         player.hullRegenAt = time + 3200;
         updatePlayerHullHUD();
@@ -1441,6 +1547,22 @@
         return true;
       }
 
+      function damageEnemy(enemy, amount, point, color, time) {
+        enemy.hp -= amount;
+        if (enemy.hp > 0) return false;
+
+        score += enemy.scoreReward;
+        credits += enemy.creditReward;
+        hostilesNeutralized++;
+        recoverIntegrity(2, time);
+        recoverPlayerHull(6);
+        emitParticles(point.x, point.y, 12, color, 75, 0.75);
+        const index = enemies.indexOf(enemy);
+        if (index >= 0) enemies.splice(index, 1);
+        updateHUD();
+        return true;
+      }
+
       function updatePlayer(dt, time) {
         const seconds = dt / 1000;
         if (player.hull <= 0) {
@@ -1448,6 +1570,7 @@
             player.vx = 0;
             player.vy = 0;
             speedEl.textContent = "SPD 000";
+            updateDashHUD(time);
             return;
           }
           player.hull = 55;
@@ -1465,7 +1588,14 @@
         let inputX = Number(right) - Number(left);
         let inputY = Number(down) - Number(up);
         const inputLength = Math.hypot(inputX, inputY);
-        if (inputLength > 0) {
+        const dashing = time < player.dashUntil;
+        if (dashing) {
+          const progress = Math.min(1, (time - player.dashStartedAt) / DASH.duration);
+          const dashSpeed = DASH.speed * (1 - 0.22 * progress);
+          player.vx = Math.cos(player.dashDirection) * dashSpeed;
+          player.vy = Math.sin(player.dashDirection) * dashSpeed;
+          player.dashSpin = (time - player.dashStartedAt) * 0.035;
+        } else if (inputLength > 0) {
           inputX /= inputLength;
           inputY /= inputLength;
           player.vx += inputX * 560 * seconds;
@@ -1495,6 +1625,19 @@
         if (player.y < minY) { player.y = minY; player.vy = Math.max(0, player.vy); player.impact = 1; }
         if (player.y > maxY) { player.y = maxY; player.vy = Math.min(0, player.vy); player.impact = 1; }
 
+        if (dashing) {
+          for (const enemy of enemies.slice()) {
+            if (player.dashHitEnemies.has(enemy)) continue;
+            const point = getEnemyPoint(enemy, time);
+            if (Math.hypot(player.x - point.x, player.y - point.y) > DASH.shieldRadius + enemy.radius) continue;
+            player.dashHitEnemies.add(enemy);
+            const defeated = damageEnemy(enemy, DASH.damage, point, "#53f5ff", time);
+            emitParticles(point.x, point.y, defeated ? 4 : 9, "#a9faff", defeated ? 55 : 105, 0.5);
+            triggerScreenShake(time, defeated ? 3.2 : 2.2, 115);
+            ripples.push({ x: point.x, y: point.y, radius: 8, life: 0.6, color: "#53f5ff" });
+          }
+        }
+
         for (const tower of towers) resolvePlayerCollision(tower.x, tower.y, 19);
         for (const enemy of enemies) {
           const point = getEnemyPoint(enemy, time);
@@ -1521,7 +1664,21 @@
           player.angle += difference * (1 - Math.exp(-12 * seconds));
         }
         player.impact = Math.max(0, player.impact - seconds * 2.8);
+        if (dashing || speed > 105) {
+          player.trailTimer += dt;
+          if (player.trailTimer >= 24) {
+            player.trailTimer %= 24;
+            player.trails.push({
+              x: player.x, y: player.y, angle: player.angle, time,
+              scale: 0.88 + Math.min(0.16, speed / 1200)
+            });
+            if (player.trails.length > 28) player.trails.shift();
+          }
+        } else {
+          player.trailTimer = 0;
+        }
         speedEl.textContent = "SPD " + String(Math.round(speed)).padStart(3, "0");
+        updateDashHUD(time);
       }
 
       function updateHostileCombat(dt, time) {
@@ -1557,6 +1714,14 @@
           shot.x += shot.vx * seconds;
           shot.y += shot.vy * seconds;
           shot.life -= seconds;
+          if (time < player.dashUntil &&
+              Math.hypot(shot.x - player.x, shot.y - player.y) <= DASH.shieldRadius + shot.radius) {
+            hostileShots.splice(i, 1);
+            ripples.push({ x: shot.x, y: shot.y, radius: 4, life: 0.55, color: "#53f5ff" });
+            emitParticles(shot.x, shot.y, 5, "#a9faff", 80, 0.38);
+            triggerScreenShake(time, 1.1, 70);
+            continue;
+          }
           const targetTower = shot.targetType === "tower";
           const targetX = targetTower ? core.x : player.x;
           const targetY = targetTower ? core.y : player.y;
@@ -1578,10 +1743,51 @@
         const moving = Math.min(1, speed / 150);
         const idleBob = Math.sin(time * 0.0024) * 1.7 * (1 - moving);
         const angleSway = Math.sin(time * 0.0012) * 0.035 * (1 - moving);
+        const dashing = time < player.dashUntil;
+        const dashProgress = dashing ? Math.min(1, (time - player.dashStartedAt) / DASH.duration) : 0;
+        const dashPulse = dashing ? Math.sin(dashProgress * Math.PI) : 0;
+        const perspectiveTilt = Math.sin(time * 0.012 + player.angle) * (dashing ? 0.38 : 0.09 + moving * 0.08);
+        const scale = 1 + moving * 0.035 + dashPulse * 0.2 + player.impact * 0.045;
 
         ctx.save();
         ctx.translate(player.x, player.y + idleBob);
-        ctx.rotate(player.angle + angleSway);
+        ctx.rotate(player.angle + angleSway + (dashing ? player.dashSpin * 0.62 : 0));
+        ctx.scale(scale, scale * (0.78 + 0.22 * Math.cos(perspectiveTilt)));
+
+        if (dashing) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.rotate(player.dashSpin);
+          ctx.globalAlpha = 0.4 + dashPulse * 0.45;
+          ctx.strokeStyle = "#53f5ff";
+          ctx.shadowBlur = 20;
+          ctx.shadowColor = "#53f5ff";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, DASH.shieldRadius + dashPulse * 5, 23 + dashPulse * 4, 0.24, -0.3, Math.PI * 1.7);
+          ctx.stroke();
+          ctx.strokeStyle = "#bd83ff";
+          ctx.lineWidth = 1.4;
+          ctx.globalAlpha = 0.62;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 25, 34 + dashPulse * 3, -0.34, 0.2, Math.PI * 1.8);
+          ctx.stroke();
+          for (let blade = 0; blade < 4; blade++) {
+            const angle = blade * Math.PI / 2;
+            ctx.save();
+            ctx.rotate(angle);
+            ctx.globalAlpha = 0.65 + dashPulse * 0.25;
+            ctx.fillStyle = "#bdfcff";
+            ctx.beginPath();
+            ctx.moveTo(25, -2.2);
+            ctx.lineTo(DASH.shieldRadius + 10, 0);
+            ctx.lineTo(25, 2.2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.restore();
+        }
 
         ctx.globalAlpha = 0.36;
         ctx.fillStyle = "#030615";
@@ -1650,6 +1856,35 @@
           ctx.moveTo(-11, -3); ctx.lineTo(-19 - moving * 9, -3);
           ctx.moveTo(-11, 3); ctx.lineTo(-19 - moving * 9, 3);
           ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawPlayerTrails(time) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (const trail of player.trails) {
+          const age = (time - trail.time) / 360;
+          if (age < 0 || age >= 1) continue;
+          const alpha = (1 - age) * 0.24;
+          ctx.save();
+          ctx.translate(trail.x, trail.y);
+          ctx.rotate(trail.angle);
+          ctx.scale(trail.scale, trail.scale * 0.72);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = age < 0.48 ? "#53f5ff" : "#a981ff";
+          ctx.shadowBlur = 15 * (1 - age);
+          ctx.shadowColor = ctx.fillStyle;
+          ctx.beginPath();
+          ctx.moveTo(18, 0);
+          ctx.lineTo(5, -5);
+          ctx.lineTo(-8, -8);
+          ctx.lineTo(-12, 0);
+          ctx.lineTo(-8, 8);
+          ctx.lineTo(5, 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
         }
         ctx.restore();
       }
@@ -1762,30 +1997,19 @@
             tower.angle = Math.atan2(p.y - tower.y, p.x - tower.x);
             tower.lastShot = time;
             shots.push({ x1: tower.x, y1: tower.y, x2: p.x, y2: p.y, life: 1, color: type.color });
-            target.hp -= type.damage;
-            if (target.hp <= 0) {
-              const reward = ENEMY_TYPES[target.type];
-              score += target.scoreReward;
-              credits += target.creditReward;
-              hostilesNeutralized++;
-              recoverIntegrity(2, time);
-              recoverPlayerHull(6);
-              for (let k = 0; k < 8; k++) particles.push({
-                x: p.x, y: p.y,
-                vx: (Math.random() - 0.5) * 40,
-                vy: (Math.random() - 0.5) * 40,
-                life: 1, color: type.color
-              });
-              const index = enemies.indexOf(target);
-              if (index >= 0) enemies.splice(index, 1);
-              updateHUD();
-            }
+            damageEnemy(target, type.damage, p, type.color, time);
           }
         }
 
         shots.forEach(s => s.life -= dt * 0.008);
         shots = shots.filter(s => s.life > 0);
-        particles.forEach(p => { p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000; p.life -= dt * 0.002; });
+        particles.forEach(p => {
+          p.x += p.vx * dt / 1000;
+          p.y += p.vy * dt / 1000;
+          p.vx *= Math.exp(-1.6 * dt / 1000);
+          p.vy *= Math.exp(-1.6 * dt / 1000);
+          p.life -= dt * 0.002;
+        });
         particles = particles.filter(p => p.life > 0);
         ripples.forEach(r => { r.radius += dt * 0.06; r.life -= dt * 0.0018; });
         ripples = ripples.filter(r => r.life > 0);
@@ -1793,6 +2017,14 @@
 
       function render(time) {
         ctx.clearRect(0, 0, width, height);
+        const shakeAge = time - screenShake.startedAt;
+        const shakeProgress = screenShake.duration > 0 ? Math.max(0, 1 - shakeAge / screenShake.duration) : 0;
+        const shakeOffset = screenShake.strength * shakeProgress;
+        ctx.save();
+        ctx.translate(
+          Math.sin(time * 0.13) * shakeOffset,
+          Math.cos(time * 0.17) * shakeOffset * 0.7
+        );
         drawGridDetails(time);
         drawAmbient(time);
         drawCore(time);
@@ -1836,7 +2068,10 @@
         for (const particle of particles) {
           ctx.globalAlpha = particle.life;
           ctx.fillStyle = particle.color;
-          ctx.fillRect(particle.x, particle.y, 2, 2);
+          ctx.shadowBlur = particle.glow || 0;
+          ctx.shadowColor = particle.color;
+          const size = particle.size || 2;
+          ctx.fillRect(particle.x - size / 2, particle.y - size / 2, size, size);
         }
         for (const ripple of ripples) {
           ctx.globalAlpha = ripple.life;
@@ -1846,8 +2081,18 @@
           ctx.stroke();
         }
         ctx.restore();
+        drawPlayerTrails(time);
         drawPlayer(time);
         drawJammerPulse(time);
+        const flashProgress = screenFlash.duration > 0 ?
+          Math.max(0, 1 - (time - screenFlash.startedAt) / screenFlash.duration) : 0;
+        if (flashProgress > 0) {
+          ctx.globalAlpha = flashProgress * 0.12;
+          ctx.fillStyle = screenFlash.color;
+          ctx.fillRect(0, 0, width, height);
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
       }
 
       function loop(time) {
@@ -1870,6 +2115,7 @@
         overlay.querySelector("h1").textContent = "CORE OFFLINE";
         overlay.querySelector("p").innerHTML = "Final score: " + String(score).padStart(6, "0") + "<br>Rebuild the defense network and try again.";
         overlay.classList.remove("hidden");
+        updateDashHUD(lastTime);
       }
 
       function resetGame() {
@@ -1879,18 +2125,24 @@
         jammerEnergy = JAMMER.maxEnergy;
         jammerReadyAt = 0;
         jammerPulse = null;
+        screenShake = { startedAt: lastTime, duration: 0, strength: 0 };
+        screenFlash = { startedAt: lastTime, duration: 0, color: "#53f5ff" };
         core.damageFlash = 0; core.recoveryFlash = 0;
         player.x = width * 0.1; player.y = height * 0.86;
         player.vx = 0; player.vy = 0; player.angle = 0; player.impact = 0;
         player.hull = 100; player.invulnerableUntil = 0; player.disabledUntil = 0;
         player.hullRegenAt = 0; player.damageFlash = 0; player.recoveryFlash = 0;
+        player.dashStartedAt = -Infinity; player.dashUntil = 0; player.dashReadyAt = 0;
+        player.dashDirection = 0; player.dashSpin = 0; player.dashId = 0;
+        player.dashHitEnemies = new Set(); player.trails = []; player.trailTimer = 0;
         heldKeys.clear();
         spawnTimer = 0; waveTimer = 0; running = true;
         waveName.textContent = "WAVE 01 ACTIVE";
         overlay.querySelector("h1").textContent = "SIGNAL DEFENSE";
-        overlay.querySelector("p").innerHTML = "Protect the central uplink. Pilot with WASD / arrows.<br>Deploy defenses. Tap Space to block hostile signals.";
+        overlay.querySelector("p").innerHTML = "Protect the central uplink. Pilot with WASD / arrows.<br>Shift to dash-strike. Space blocks hostile signals.";
         updateHUD();
         updateJammerHUD(lastTime);
+        updateDashHUD(lastTime);
       }
 
       document.querySelectorAll(".defense").forEach(button => {
@@ -1910,6 +2162,10 @@
       window.addEventListener("resize", resize);
       window.addEventListener("keydown", event => {
         const key = event.key.toLowerCase();
+        if (event.key === "Shift") {
+          event.preventDefault();
+          if (!event.repeat) activateDash(lastTime);
+        }
         if (event.code === "Space") {
           event.preventDefault();
           if (!event.repeat) activateJammer(lastTime);
@@ -1934,6 +2190,7 @@
       resize();
       updateHUD();
       updateJammerHUD(0);
+      updateDashHUD(0);
       waveName.textContent = "AWAITING CONTACT";
       requestAnimationFrame(loop);
     })();
