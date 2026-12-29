@@ -663,7 +663,7 @@
       let width = 0, height = 0, dpr = 1;
       let running = false, selected = "pulse", credits = 280, score = 0;
       let integrity = 100, wave = 1, spawnTimer = 0, waveTimer = 0, hostilesNeutralized = 0;
-      let enemies = [], towers = [], shots = [], hostileShots = [], particles = [], ripples = [], ambient = [];
+      let enemies = [], towers = [], shots = [], hostileShots = [], particles = [], ripples = [], cinematicEffects = [], ambient = [];
       let lastTime = 0, messageTimer = 0;
       let objectiveFeedback = "", objectiveFeedbackUntil = 0;
       let core, path;
@@ -859,6 +859,23 @@
         }
       }
 
+      function addEnergyBeam(x1, y1, x2, y2, color, time, duration) {
+        cinematicEffects.push({ kind: "beam", x1, y1, x2, y2, color, startedAt: time, duration });
+      }
+
+      function addExplosion(x, y, color, radius, time, shakeStrength) {
+        cinematicEffects.push({
+          kind: "explosion",
+          x, y, color, radius,
+          startedAt: time,
+          duration: 680,
+          seed: Math.random() * Math.PI * 2
+        });
+        emitParticles(x, y, 18, color, 150, 0.9);
+        emitParticles(x, y, 5, "#eaffff", 95, 0.42);
+        if (shakeStrength > 0) triggerScreenShake(time, shakeStrength, 190);
+      }
+
       function updateDashHUD(time) {
         if (!running) {
           const offline = integrity <= 0;
@@ -966,6 +983,7 @@
         objectiveFeedback = "UPLINK " + (breached ? "BREACH" : "ATTACK") + " -" + amount + "%";
         objectiveFeedbackUntil = time + 1800;
         ripples.push({ x: core.x, y: core.y, radius: 16, life: 1, color: source.color });
+        addExplosion(core.x, core.y, source.color, core.r * 1.35, time, 2.8);
         showMessage(source.name + " // UPLINK " + (breached ? "BREACH" : "ATTACK") + " -" + amount + "%");
         updateHUD();
         if (integrity <= 0) endGame();
@@ -1089,7 +1107,8 @@
           previousOffset: 0,
           evasiveOffset: 0,
           jammedUntil: 0,
-          pulse: Math.random() * 6
+          trail: [],
+          nextTrailAt: 0
         });
       }
 
@@ -1439,15 +1458,44 @@
         ctx.restore();
       }
 
+      function drawEnemyTrail(enemy, time, color) {
+        if (enemy.trail.length < 2) return;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineCap = "round";
+        ctx.strokeStyle = color;
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = color;
+        for (let i = 1; i < enemy.trail.length; i++) {
+          const previous = enemy.trail[i - 1];
+          const current = enemy.trail[i];
+          const age = (time - current.time) / 520;
+          if (age >= 1) continue;
+          ctx.globalAlpha = (1 - age) * 0.42;
+          ctx.lineWidth = enemy.radius * (0.18 + i / enemy.trail.length * 0.52);
+          ctx.beginPath();
+          ctx.moveTo(previous.x, previous.y);
+          ctx.lineTo(current.x, current.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       function drawEnemy(enemy, time) {
         const type = ENEMY_TYPES[enemy.type];
         const p = getEnemyPoint(enemy, time);
         const jammed = enemy.jammedUntil > time;
+        const color = jammed ? "#53f5ff" : type.color;
+        const spin = enemy.type === "interfaceDrone" ? time * 0.0025 + enemy.phase :
+          enemy.type === "digitalParticle" ? time * 0.006 + enemy.phase :
+          Math.sin(time * 0.0015 + enemy.phase) * 0.16;
+        const routeScale = 0.78 + Math.min(0.25, Math.max(0, p.y / height) * 0.28);
+        const perspective = 0.3 + 0.7 * Math.abs(Math.cos(spin));
+        drawEnemyTrail(enemy, time, color);
         ctx.save();
         ctx.translate(p.x, p.y);
-        ctx.rotate(p.angle + (enemy.type === "digitalParticle" ? time * 0.0012 : 0));
-        enemy.pulse += 0.04;
-        const color = jammed ? "#53f5ff" : type.color;
+        ctx.rotate(p.angle + spin);
+        ctx.scale(routeScale, routeScale * perspective);
         ctx.strokeStyle = color;
         ctx.fillStyle = jammed ? "rgba(16, 44, 75, 0.94)" : "rgba(18, 15, 42, 0.94)";
         ctx.lineWidth = 1;
@@ -1470,10 +1518,37 @@
           ctx.moveTo(-2, -enemy.radius + 2); ctx.lineTo(-7, -enemy.radius - 4);
           ctx.moveTo(-2, enemy.radius - 2); ctx.lineTo(-7, enemy.radius + 4);
           ctx.stroke();
+          ctx.save();
+          ctx.rotate(time * 0.012 + enemy.phase);
+          ctx.globalAlpha = 0.55 + (Math.sin(time * 0.012 + enemy.phase) + 1) * 0.18;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.ellipse(-2, 0, enemy.radius + 5, enemy.radius * 0.48, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let rotor = 0; rotor < 3; rotor++) {
+            const angle = rotor * Math.PI * 2 / 3;
+            const rx = Math.cos(angle) * (enemy.radius + 4);
+            const ry = Math.sin(angle) * (enemy.radius + 4);
+            ctx.beginPath();
+            ctx.ellipse(rx, ry, 3.2, 1, angle + time * 0.02, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
           ctx.fillStyle = jammed ? "#eaffff" : "#fff0f3";
+          ctx.shadowBlur = 15 + Math.sin(time * 0.012 + enemy.phase) * 4;
           ctx.fillRect(1, -2, 3, 4);
         } else if (enemy.type === "corruptedWave") {
           const distortion = Math.sin(time * 0.018 + enemy.phase) * 3;
+          ctx.save();
+          ctx.rotate(time * 0.0018 + enemy.phase);
+          ctx.globalAlpha = 0.22;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, enemy.radius * 2, enemy.radius * 0.72, 0.42, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
           ctx.globalAlpha = 0.78;
           ctx.beginPath();
           ctx.ellipse(0, 0, enemy.radius * 1.65 + distortion, enemy.radius * 0.9, 0, 0, Math.PI * 2);
@@ -1556,7 +1631,7 @@
         hostilesNeutralized++;
         recoverIntegrity(2, time);
         recoverPlayerHull(6);
-        emitParticles(point.x, point.y, 12, color, 75, 0.75);
+        addExplosion(point.x, point.y, color, Math.max(10, enemy.radius * 2.8), time, enemy.radius > 10 ? 3.1 : 2.1);
         const index = enemies.indexOf(enemy);
         if (index >= 0) enemies.splice(index, 1);
         updateHUD();
@@ -1694,6 +1769,7 @@
           const distance = Math.hypot(dx, dy);
           if (distance > enemy.attackRange || distance === 0) continue;
 
+          addEnergyBeam(point.x, point.y, targetX, targetY, ENEMY_TYPES[enemy.type].color, time, 155);
           hostileShots.push({
             x: point.x,
             y: point.y,
@@ -1729,6 +1805,7 @@
           if (Math.hypot(shot.x - targetX, shot.y - targetY) <= targetRadius + shot.radius) {
             if (targetTower) damageUplink(shot.damage, shot.sourceType, time, false);
             else damagePlayer(shot.damage, time);
+            if (!targetTower) addExplosion(shot.x, shot.y, shot.color, 12, time, 0);
             ripples.push({ x: shot.x, y: shot.y, radius: 5, life: 0.75, color: shot.color });
             hostileShots.splice(i, 1);
             if (!running) return;
@@ -1938,6 +2015,82 @@
         ctx.restore();
       }
 
+      function drawCinematicEffects(time) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineCap = "round";
+        for (const effect of cinematicEffects) {
+          const progress = Math.min(1, (time - effect.startedAt) / effect.duration);
+          if (progress < 0 || progress >= 1) continue;
+
+          if (effect.kind === "beam") {
+            const alpha = Math.sin(progress * Math.PI);
+            ctx.globalAlpha = alpha * 0.72;
+            ctx.strokeStyle = effect.color;
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = effect.color;
+            ctx.lineWidth = 6 - progress * 3;
+            ctx.beginPath();
+            ctx.moveTo(effect.x1, effect.y1);
+            ctx.lineTo(effect.x2, effect.y2);
+            ctx.stroke();
+            ctx.globalAlpha = alpha * 0.9;
+            ctx.shadowBlur = 5;
+            ctx.strokeStyle = "#eaffff";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(effect.x1, effect.y1);
+            ctx.lineTo(effect.x2, effect.y2);
+            ctx.stroke();
+            continue;
+          }
+
+          const expansion = 0.3 + progress * 1.55;
+          const radius = effect.radius * expansion;
+          const flash = Math.max(0, 1 - progress * 5);
+          const gradient = ctx.createRadialGradient(effect.x, effect.y, 0, effect.x, effect.y, radius);
+          gradient.addColorStop(0, "rgba(255,255,255," + (0.8 * (1 - progress)) + ")");
+          gradient.addColorStop(0.18, effect.color);
+          gradient.addColorStop(0.55, effect.color + "88");
+          gradient.addColorStop(1, effect.color + "00");
+          ctx.globalAlpha = 0.74 * (1 - progress);
+          ctx.fillStyle = gradient;
+          ctx.beginPath();
+          ctx.arc(effect.x, effect.y, radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = 0.9 * (1 - progress);
+          ctx.strokeStyle = "#f4ffff";
+          ctx.shadowBlur = 22;
+          ctx.shadowColor = effect.color;
+          ctx.lineWidth = 1.5 + flash * 2;
+          ctx.beginPath();
+          ctx.arc(effect.x, effect.y, effect.radius * (0.2 + progress * 1.9), 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.globalAlpha = flash * 0.45;
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(effect.x, effect.y, effect.radius * (0.22 + flash * 0.4), 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = (1 - progress) * 0.85;
+          ctx.strokeStyle = effect.color;
+          ctx.lineWidth = 1.4;
+          for (let shard = 0; shard < 8; shard++) {
+            const angle = effect.seed + shard * Math.PI / 4;
+            const inner = effect.radius * (0.25 + progress * 0.65);
+            const outer = effect.radius * (0.55 + progress * 2.2);
+            ctx.beginPath();
+            ctx.moveTo(effect.x + Math.cos(angle) * inner, effect.y + Math.sin(angle) * inner);
+            ctx.lineTo(effect.x + Math.cos(angle) * outer, effect.y + Math.sin(angle) * outer);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+        cinematicEffects = cinematicEffects.filter(effect => time < effect.startedAt + effect.duration);
+      }
+
       function update(dt, time) {
         if (!running) return;
         updatePlayer(dt, time);
@@ -1968,6 +2121,11 @@
           const enemy = enemies[i];
           if (enemy.jammedUntil <= time) enemy.distance += enemy.speed * dt / 1000;
           const point = getEnemyPoint(enemy, time);
+          if (time >= enemy.nextTrailAt) {
+            enemy.trail.push({ x: point.x, y: point.y, time });
+            enemy.nextTrailAt = time + 42;
+            if (enemy.trail.length > 12) enemy.trail.shift();
+          }
           const towerContact = Math.hypot(point.x - core.x, point.y - core.y) <= core.r + enemy.radius;
           if (enemy.distance >= pathLength() || towerContact) {
             enemies.splice(i, 1);
@@ -1997,6 +2155,7 @@
             tower.angle = Math.atan2(p.y - tower.y, p.x - tower.x);
             tower.lastShot = time;
             shots.push({ x1: tower.x, y1: tower.y, x2: p.x, y2: p.y, life: 1, color: type.color });
+            addEnergyBeam(tower.x, tower.y, p.x, p.y, type.color, time, 130);
             damageEnemy(target, type.damage, p, type.color, time);
           }
         }
@@ -2034,12 +2193,19 @@
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         for (const shot of hostileShots) {
-          ctx.globalAlpha = Math.min(1, shot.life);
+          const opacity = Math.min(1, shot.life);
           ctx.strokeStyle = shot.color;
           ctx.fillStyle = shot.color;
-          ctx.shadowBlur = 12;
+          ctx.globalAlpha = opacity * 0.28;
+          ctx.shadowBlur = 16;
           ctx.shadowColor = shot.color;
-          ctx.lineWidth = shot.sourceType === "corruptedWave" ? 1.8 : 1;
+          ctx.lineWidth = shot.sourceType === "corruptedWave" ? 8 : 5;
+          ctx.beginPath();
+          ctx.moveTo(shot.x - shot.vx * 0.055, shot.y - shot.vy * 0.055);
+          ctx.lineTo(shot.x, shot.y);
+          ctx.stroke();
+          ctx.globalAlpha = opacity;
+          ctx.lineWidth = shot.sourceType === "corruptedWave" ? 2 : 1.2;
           ctx.beginPath();
           ctx.moveTo(shot.x - shot.vx * 0.055, shot.y - shot.vy * 0.055);
           ctx.lineTo(shot.x, shot.y);
@@ -2058,7 +2224,16 @@
         }
         for (const shot of shots) {
           ctx.globalAlpha = Math.max(0, shot.life);
+          ctx.shadowBlur = 15;
+          ctx.shadowColor = shot.color;
           ctx.strokeStyle = shot.color;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(shot.x1, shot.y1);
+          ctx.lineTo(shot.x2, shot.y2);
+          ctx.stroke();
+          ctx.shadowBlur = 3;
+          ctx.strokeStyle = "#eaffff";
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(shot.x1, shot.y1);
@@ -2081,6 +2256,7 @@
           ctx.stroke();
         }
         ctx.restore();
+        drawCinematicEffects(time);
         drawPlayerTrails(time);
         drawPlayer(time);
         drawJammerPulse(time);
@@ -2119,7 +2295,7 @@
       }
 
       function resetGame() {
-        enemies = []; towers = []; shots = []; hostileShots = []; particles = []; ripples = [];
+        enemies = []; towers = []; shots = []; hostileShots = []; particles = []; ripples = []; cinematicEffects = [];
         credits = 280; score = 0; integrity = 100; wave = 1; hostilesNeutralized = 0;
         objectiveFeedback = ""; objectiveFeedbackUntil = 0;
         jammerEnergy = JAMMER.maxEnergy;
