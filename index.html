@@ -85,7 +85,7 @@
 
     #topbar {
       position: absolute;
-      z-index: 20;
+      z-index: 35;
       top: 22px;
       left: 32px;
       right: 32px;
@@ -1517,7 +1517,10 @@
         function unlock() {
           if (!initContext()) return false;
           if (actx.state === "suspended" && actx.resume) {
-            actx.resume().catch(() => {});
+            actx.resume().then(() => {
+              applyGains(false);
+              updateAudioUI();
+            }).catch(() => {});
           }
           startMusicLoop();
           updateAudioUI();
@@ -1723,11 +1726,16 @@
           }
         }
 
+        let wasRunning = false;
         function startMusicLoop() {
           if (schedulerTimer || !actx) return;
           nextNoteTime = actx.currentTime + 0.06;
           schedulerTimer = window.setInterval(() => {
             if (!actx || actx.state !== "running") return;
+            if (!wasRunning) {
+              wasRunning = true;
+              updateAudioUI();
+            }
             const track = MUSIC_TRACKS[audioPrefs.musicTrack] || MUSIC_TRACKS.pulseGrid;
             const stepDur = 60 / track.bpm / 4;
             if (nextNoteTime < actx.currentTime - 0.1) nextNoteTime = actx.currentTime + 0.04;
@@ -1761,7 +1769,7 @@
         }
 
         function canSfx() {
-          return Boolean(actx && actx.state === "running" && !audioPrefs.muted && audioPrefs.sfxVolume > 0);
+          return Boolean(actx && actx.state !== "closed" && !audioPrefs.muted && audioPrefs.sfxVolume > 0);
         }
 
         return {
@@ -3349,7 +3357,7 @@
             }
           }
         }
-        resolvePlayerCollision(core.x, core.y, core.r + 5);
+        if (resolvePlayerCollision(core.x, core.y, core.r + 5)) AudioEngine.playCollision("bump");
         if (player.x < minX) { player.x = minX; player.vx = Math.max(0, player.vx); }
         if (player.x > maxX) { player.x = maxX; player.vx = Math.min(0, player.vx); }
         if (player.y < minY) { player.y = minY; player.vy = Math.max(0, player.vy); }
