@@ -63,6 +63,18 @@
       50% { opacity: 0.68; }
       53% { opacity: 0.94; }
     }
+    @keyframes telemetry-sweep {
+      0%, 25% { transform: translateX(-130%); }
+      70%, 100% { transform: translateX(130%); }
+    }
+    @keyframes led-pulse {
+      0%, 100% { opacity: 0.55; box-shadow: 0 0 4px currentColor; }
+      50% { opacity: 1; box-shadow: 0 0 10px currentColor; }
+    }
+    @keyframes bar-scan {
+      from { transform: translateX(-150%); }
+      to { transform: translateX(450%); }
+    }
 
     #game-shell {
       position: relative;
@@ -159,6 +171,10 @@
       margin-top: 4px;
       color: #e5f7ff;
       font-size: 15px;
+    }
+    #score {
+      text-shadow: 0 0 10px rgba(83, 245, 255, 0.34);
+      font-variant-numeric: tabular-nums;
     }
 
     #left-panel {
@@ -280,9 +296,11 @@
     }
     #jammer-status { color: var(--cyan); }
     .jammer-track {
+      position: relative;
       height: 4px;
       margin: 7px 10px 0;
       background: #1b1b42;
+      overflow: hidden;
     }
     #jammer-energy-bar {
       width: 100%;
@@ -302,9 +320,24 @@
     }
     .integrity-head span:last-child { color: var(--green); }
     .integrity-track {
+      position: relative;
       height: 5px;
       margin-top: 9px;
       background: #191b3b;
+      overflow: hidden;
+    }
+    .integrity-track::after,
+    .jammer-track::after {
+      content: "";
+      position: absolute;
+      top: -2px;
+      bottom: -2px;
+      left: 0;
+      width: 22px;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.68), transparent);
+      opacity: 0.6;
+      pointer-events: none;
+      animation: bar-scan 2.8s linear infinite;
     }
     #integrity-bar {
       width: 100%;
@@ -336,6 +369,71 @@
       background: linear-gradient(90deg, #a54bff, #53f5ff);
       box-shadow: 0 0 9px rgba(83, 245, 255, 0.42);
       transition: width 180ms ease;
+    }
+    #canvas-wrap > #combat-hud {
+      position: absolute;
+      z-index: 8;
+      top: 54px;
+      right: 14px;
+      display: flex;
+      gap: 7px;
+      pointer-events: none;
+    }
+    .telemetry-cell {
+      position: relative;
+      min-width: 94px;
+      padding: 7px 9px;
+      overflow: hidden;
+      border: 1px solid rgba(83, 145, 255, 0.3);
+      background: linear-gradient(130deg, rgba(9, 15, 42, 0.9), rgba(38, 24, 77, 0.72));
+      box-shadow: inset 0 0 18px rgba(83, 245, 255, 0.045), 0 0 14px rgba(83, 145, 255, 0.1);
+      backdrop-filter: blur(7px);
+    }
+    .telemetry-cell::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(105deg, transparent 35%, rgba(83, 245, 255, 0.08) 50%, transparent 65%);
+      transform: translateX(-130%);
+      animation: telemetry-sweep 5.2s ease-in-out infinite;
+    }
+    .telemetry-label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: #92a4d5;
+      font-size: 7px;
+      letter-spacing: 1.3px;
+      white-space: nowrap;
+    }
+    .telemetry-led {
+      width: 4px;
+      height: 4px;
+      flex: 0 0 4px;
+      border-radius: 50%;
+      color: var(--cyan);
+      background: currentColor;
+      animation: led-pulse 1.5s ease-in-out infinite;
+    }
+    .telemetry-value {
+      display: block;
+      margin-top: 5px;
+      color: #e8fbff;
+      font-size: 15px;
+      line-height: 1;
+      letter-spacing: 1px;
+      text-shadow: 0 0 11px rgba(83, 245, 255, 0.5);
+      font-variant-numeric: tabular-nums;
+    }
+    #enemy-count-cell .telemetry-led { color: #8b9bcf; }
+    #enemy-count-cell.alert {
+      border-color: rgba(255, 69, 108, 0.58);
+      box-shadow: inset 0 0 18px rgba(255, 69, 108, 0.08), 0 0 16px rgba(255, 69, 108, 0.15);
+    }
+    #enemy-count-cell.alert .telemetry-led { color: #ff456c; }
+    #enemy-count-cell.alert .telemetry-value {
+      color: #ffb1c2;
+      text-shadow: 0 0 11px rgba(255, 69, 108, 0.5);
     }
 
     #canvas-wrap {
@@ -515,6 +613,24 @@
       .stat { min-width: 68px; }
       .status-center { display: none; }
     }
+    @media (max-width: 600px) {
+      #topbar { top: 10px; left: 8px; right: 8px; height: 62px; }
+      .brand { gap: 8px; }
+      .brand-mark { width: 28px; height: 28px; }
+      .brand-mark::after { width: 10px; height: 10px; }
+      .brand-text { margin-left: 3px; }
+      .brand-text strong { font-size: 12px; letter-spacing: 2px; }
+      .brand-text span { font-size: 7px; letter-spacing: 1px; }
+      .stat { min-width: 48px; padding: 6px 5px; }
+      .stat label { font-size: 6px; letter-spacing: 1px; }
+      .stat value { font-size: 12px; }
+      #left-panel { left: 8px; width: 138px; }
+      #canvas-wrap { left: 154px; right: 8px; }
+      #canvas-wrap > #combat-hud { top: 54px; right: 7px; gap: 4px; }
+      .telemetry-cell { min-width: 66px; padding: 6px 6px; }
+      .telemetry-label { gap: 4px; font-size: 6px; letter-spacing: 0.7px; }
+      .telemetry-value { font-size: 13px; }
+    }
   </style>
 </head>
 <body>
@@ -577,6 +693,16 @@
 
     <section id="canvas-wrap">
       <canvas id="game"></canvas>
+      <div id="combat-hud" aria-label="Live mission telemetry">
+        <div class="telemetry-cell">
+          <span class="telemetry-label"><i class="telemetry-led"></i>MISSION TIME</span>
+          <strong class="telemetry-value" id="mission-time">00:00</strong>
+        </div>
+        <div class="telemetry-cell" id="enemy-count-cell">
+          <span class="telemetry-label"><i class="telemetry-led"></i>HOSTILES</span>
+          <strong class="telemetry-value" id="enemy-count">00</strong>
+        </div>
+      </div>
       <div id="wave-banner">SECTOR 7G<strong id="wave-name">AWAITING CONTACT</strong></div>
       <div id="flight-hud">PILOT DRONE <strong>WASD / ARROWS</strong><strong id="drone-speed">SPD 000</strong><strong id="dash-status">SHIFT // DASH</strong><strong>SPACE // JAM</strong></div>
       <div id="message"></div>
@@ -617,6 +743,9 @@
       const jammerEnergyText = document.getElementById("jammer-energy-text");
       const jammerEnergyBar = document.getElementById("jammer-energy-bar");
       const dashStatusEl = document.getElementById("dash-status");
+      const missionTimeEl = document.getElementById("mission-time");
+      const enemyCountEl = document.getElementById("enemy-count");
+      const enemyCountCell = document.getElementById("enemy-count-cell");
 
       const TYPES = {
         pulse: { cost: 60, range: 92, damage: 13, cooldown: 420, color: "#53f5ff" },
@@ -662,7 +791,7 @@
 
       let width = 0, height = 0, dpr = 1;
       let running = false, selected = "pulse", credits = 280, score = 0;
-      let integrity = 100, wave = 1, spawnTimer = 0, waveTimer = 0, hostilesNeutralized = 0;
+      let integrity = 100, wave = 1, spawnTimer = 0, waveTimer = 0, hostilesNeutralized = 0, missionElapsed = 0;
       let enemies = [], towers = [], shots = [], hostileShots = [], particles = [], ripples = [], cinematicEffects = [], ambient = [];
       let lastTime = 0, messageTimer = 0;
       let objectiveFeedback = "", objectiveFeedbackUntil = 0;
@@ -808,11 +937,21 @@
         integrityBar.style.background = pct < 35 ? "var(--red)" : pct < 70 ? "var(--amber)" : "var(--green)";
         blockedCountEl.textContent = String(hostilesNeutralized).padStart(3, "0");
         updatePlayerHullHUD();
+        updateTacticalHUD();
         updateObjectiveHUD(lastTime);
         document.querySelectorAll(".defense").forEach(button => {
           const cost = Number(button.dataset.cost);
           button.disabled = credits < cost;
         });
+      }
+
+      function updateTacticalHUD() {
+        const totalSeconds = Math.floor(missionElapsed / 1000);
+        const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+        const seconds = String(totalSeconds % 60).padStart(2, "0");
+        missionTimeEl.textContent = minutes + ":" + seconds;
+        enemyCountEl.textContent = String(enemies.length).padStart(2, "0");
+        enemyCountCell.classList.toggle("alert", enemies.length > 0);
       }
 
       function updateObjectiveHUD(time) {
@@ -2093,6 +2232,7 @@
 
       function update(dt, time) {
         if (!running) return;
+        missionElapsed += dt;
         updatePlayer(dt, time);
         updateJammer(dt, time);
         core.damageFlash = Math.max(0, core.damageFlash - dt * 0.0014);
@@ -2276,6 +2416,7 @@
         lastTime = time;
         update(dt, time);
         updateObjectiveHUD(time);
+        updateTacticalHUD();
         render(time);
         requestAnimationFrame(loop);
       }
@@ -2296,7 +2437,7 @@
 
       function resetGame() {
         enemies = []; towers = []; shots = []; hostileShots = []; particles = []; ripples = []; cinematicEffects = [];
-        credits = 280; score = 0; integrity = 100; wave = 1; hostilesNeutralized = 0;
+        credits = 280; score = 0; integrity = 100; wave = 1; hostilesNeutralized = 0; missionElapsed = 0;
         objectiveFeedback = ""; objectiveFeedbackUntil = 0;
         jammerEnergy = JAMMER.maxEnergy;
         jammerReadyAt = 0;
