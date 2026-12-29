@@ -1022,11 +1022,36 @@
       color: #3dffcc;
       text-shadow: 0 0 22px rgba(61, 255, 204, 0.42);
     }
+    #start-level2-button {
+      width: 100%;
+      height: 44px;
+      border: 1px solid rgba(189, 131, 255, 0.62);
+      background: rgba(189, 131, 255, 0.14);
+      color: #e6caff;
+      font-family: inherit;
+      font-size: 9px;
+      letter-spacing: 2.5px;
+      cursor: pointer;
+      box-shadow: 0 0 18px rgba(189, 131, 255, 0.2);
+      transition: 150ms ease;
+    }
+    #start-level2-button:hover:not(:disabled) {
+      background: #bd83ff;
+      color: #0b071a;
+      box-shadow: 0 0 28px rgba(189, 131, 255, 0.5);
+    }
+    #start-level2-button:disabled {
+      border-color: rgba(130, 145, 205, 0.26);
+      background: rgba(18, 22, 48, 0.45);
+      color: #7783b0;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
     #overlay-stats {
       display: none;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 7px;
-      margin: 0 0 20px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin: 0 0 18px;
     }
     #overlay-stats.visible {
       display: grid;
@@ -1386,13 +1411,16 @@
         <h1 id="overlay-title">SIGNAL DEFENSE</h1>
         <p id="overlay-desc">Start Level 1 Training for a guided step-by-step briefing<br>to protect the communication uplink against easy hostiles,<br>or jump straight into Endless Defense.</p>
         <div id="overlay-stats" aria-label="Mission summary">
-          <div class="overlay-stat"><label>COMM INTEGRITY</label><strong id="stat-integrity">100%</strong></div>
-          <div class="overlay-stat"><label>SIGNALS BLOCKED</label><strong id="stat-blocked">000</strong></div>
-          <div class="overlay-stat"><label>MISSION TIME</label><strong id="stat-time">00:00</strong></div>
           <div class="overlay-stat"><label>FINAL SCORE</label><strong id="stat-score">000000</strong></div>
+          <div class="overlay-stat"><label>SURVIVAL TIME</label><strong id="stat-time">00:00</strong></div>
+          <div class="overlay-stat"><label>ENEMIES BLOCKED</label><strong id="stat-blocked">000</strong></div>
+          <div class="overlay-stat"><label>COMM INTEGRITY</label><strong id="stat-integrity">100%</strong></div>
+          <div class="overlay-stat"><label>POWER-UPS USED</label><strong id="stat-powerups">00</strong></div>
+          <div class="overlay-stat"><label>RATING</label><strong id="stat-rating">A</strong></div>
         </div>
         <div class="overlay-actions">
           <button id="start-training-button" type="button">START LEVEL 1 // TRAINING</button>
+          <button id="start-level2-button" type="button" disabled>🔒 LEVEL 2 // LOCKED</button>
           <button id="start-button" type="button">ENDLESS DEFENSE</button>
         </div>
       </div>
@@ -1413,7 +1441,10 @@
       const statBlockedEl = document.getElementById("stat-blocked");
       const statTimeEl = document.getElementById("stat-time");
       const statScoreEl = document.getElementById("stat-score");
+      const statPowerupsEl = document.getElementById("stat-powerups");
+      const statRatingEl = document.getElementById("stat-rating");
       const startTrainingButton = document.getElementById("start-training-button");
+      const startLevel2Button = document.getElementById("start-level2-button");
       const startButton = document.getElementById("start-button");
       const trainingHudEl = document.getElementById("training-hud");
       const trainingStepCountEl = document.getElementById("training-step-count");
@@ -1539,6 +1570,63 @@
         }
       };
       const POWER_UP_ORDER = ["shield", "doubleScore", "energy"];
+      const PROGRESS_STORAGE_KEY = "g0465_progress_v1";
+      const DEFAULT_PROGRESS = {
+        level1Completed: false,
+        level2Unlocked: false,
+        bestScoreL1: 0,
+        bestScoreL2: 0,
+        bestTimeL1: 0,
+        bestIntegrityL1: 0,
+        totalBlocked: 0
+      };
+      function loadProgress() {
+        try {
+          const raw = window.localStorage && window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+          if (!raw) return Object.assign({}, DEFAULT_PROGRESS);
+          const p = JSON.parse(raw);
+          return {
+            level1Completed: Boolean(p.level1Completed),
+            level2Unlocked: Boolean(p.level2Unlocked),
+            bestScoreL1: Number(p.bestScoreL1) || 0,
+            bestScoreL2: Number(p.bestScoreL2) || 0,
+            bestTimeL1: Number(p.bestTimeL1) || 0,
+            bestIntegrityL1: Number(p.bestIntegrityL1) || 0,
+            totalBlocked: Number(p.totalBlocked) || 0
+          };
+        } catch (err) {
+          return Object.assign({}, DEFAULT_PROGRESS);
+        }
+      }
+      function saveProgress() {
+        try {
+          if (window.localStorage) {
+            window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(gameProgress));
+          }
+        } catch (err) {
+          // Ignore storage restrictions
+        }
+      }
+      const gameProgress = loadProgress();
+      let powerUpsCollected = 0;
+
+      function computePerformanceRating() {
+        const comm = Math.max(0, Math.round(integrity));
+        if (comm >= 95 && powerUpsCollected >= 1) return "S+";
+        if (comm >= 85) return "S";
+        if (comm >= 65) return "A";
+        if (comm >= 40) return "B";
+        return "C";
+      }
+
+      function updateLevelUnlockUI() {
+        if (!startLevel2Button) return;
+        const unlocked = Boolean(gameProgress.level2Unlocked);
+        startLevel2Button.disabled = !unlocked;
+        startLevel2Button.textContent = unlocked ?
+          "▶ CONTINUE // LEVEL 2" :
+          "🔒 LEVEL 2 // LOCKED";
+      }
       const TRAINING_STEPS = [
         {
           title: "PILOT DRONE",
@@ -2377,6 +2465,8 @@
         statBlockedEl.textContent = String(hostilesNeutralized).padStart(3, "0");
         statTimeEl.textContent = formatMissionTime(missionElapsed);
         statScoreEl.textContent = String(score).padStart(6, "0");
+        if (statPowerupsEl) statPowerupsEl.textContent = String(powerUpsCollected).padStart(2, "0");
+        if (statRatingEl) statRatingEl.textContent = computePerformanceRating();
       }
 
       function updateTrainingHUD(time) {
@@ -2462,6 +2552,17 @@
         clearTimeout(powerUpToastTimer);
         powerUpToastEl.classList.remove("visible");
 
+        // Save progress & unlock Level 2
+        const wasUnlocked = gameProgress.level2Unlocked;
+        gameProgress.level1Completed = true;
+        gameProgress.level2Unlocked = true;
+        gameProgress.bestScoreL1 = Math.max(gameProgress.bestScoreL1, score);
+        gameProgress.bestIntegrityL1 = Math.max(gameProgress.bestIntegrityL1, Math.round(integrity));
+        gameProgress.bestTimeL1 = gameProgress.bestTimeL1 === 0 ? Math.round(missionElapsed) : Math.min(gameProgress.bestTimeL1, Math.round(missionElapsed));
+        gameProgress.totalBlocked += hostilesNeutralized;
+        saveProgress();
+        updateLevelUnlockUI();
+
         ripples.push({ x: core.x, y: core.y, radius: 18, life: 1.6, color: "#3dffcc" });
         ripples.push({ x: player.x, y: player.y, radius: 14, life: 1.35, color: "#53f5ff" });
         emitParticles(core.x, core.y, 28, "#3dffcc", 170, 1.0);
@@ -2475,13 +2576,13 @@
 
         waveName.textContent = "LEVEL 01 COMPLETE";
         overlay.classList.add("victory");
-        overlayEyebrowEl.textContent = "MISSION COMPLETE // LEVEL 01";
+        overlayEyebrowEl.textContent = wasUnlocked ? "MISSION COMPLETE // LEVEL 01" : "LEVEL 02 UNLOCKED // PROGRESS SAVED";
         overlayTitleEl.textContent = "TRAINING VICTORY";
-        overlayDescEl.innerHTML = "Communication uplink secured and all training objectives cleared.<br>You are ready for Endless Signal Defense!";
+        overlayDescEl.innerHTML = "Communication uplink secured! Progress saved to device.<br>Best Score: " + String(gameProgress.bestScoreL1).padStart(6, "0") + " · Level 2 Signal Assault is now unlocked!";
         populateOverlayStats();
         overlayStatsEl.classList.add("visible");
         startTrainingButton.textContent = "REPLAY LEVEL 1";
-        startButton.textContent = "PLAY ENDLESS DEFENSE";
+        startButton.textContent = "ENDLESS DEFENSE";
         overlay.classList.remove("hidden");
       }
 
@@ -2663,6 +2764,7 @@
         const config = POWER_UP_TYPES[type];
         const wasActive = isPowerUpActive(type);
         activePowerUps[type] = config.duration;
+        powerUpsCollected++;
         AudioEngine.playPowerUp(type);
 
         ripples.push({ x: player.x, y: player.y, radius: 10, life: 1.25, color: config.color });
@@ -5095,8 +5197,9 @@
         trainingStepFlashUntil = 0;
         clearTimeout(powerUpToastTimer);
         powerUpToastEl.classList.remove("visible");
-        credits = gameMode === "training" ? 340 : 280;
-        score = 0; integrity = 100; wave = 1; hostilesNeutralized = 0; missionElapsed = 0;
+        credits = gameMode === "training" ? 340 : gameMode === "level2" ? 320 : 280;
+        score = 0; integrity = 100; wave = gameMode === "level2" ? 2 : 1; hostilesNeutralized = 0; missionElapsed = 0;
+        powerUpsCollected = 0;
         objectiveFeedback = ""; objectiveFeedbackUntil = 0;
         jammerEnergy = JAMMER.maxEnergy;
         jammerReadyAt = 0;
@@ -5113,7 +5216,7 @@
         player.dashHitEnemies = new Set(); player.trails = []; player.trailTimer = 0;
         heldKeys.clear();
         spawnTimer = 0; waveTimer = 0; running = true;
-        waveName.textContent = gameMode === "training" ? "LEVEL 01 // TRAINING" : "WAVE 01 ACTIVE";
+        waveName.textContent = gameMode === "training" ? "LEVEL 01 // TRAINING" : gameMode === "level2" ? "LEVEL 02 // ASSAULT" : "WAVE 01 ACTIVE";
         overlay.classList.remove("victory");
         overlayStatsEl.classList.remove("visible");
         overlayEyebrowEl.textContent = "OPERATION G0465";
@@ -5225,6 +5328,15 @@
         resetGame("training");
         overlay.classList.add("hidden");
       });
+      if (startLevel2Button) {
+        startLevel2Button.addEventListener("click", () => {
+          if (!gameProgress.level2Unlocked) return;
+          AudioEngine.unlock();
+          AudioEngine.playUiTick();
+          resetGame("level2");
+          overlay.classList.add("hidden");
+        });
+      }
       startButton.addEventListener("click", () => {
         AudioEngine.unlock();
         AudioEngine.playUiTick();
@@ -5279,6 +5391,7 @@
 
       resize();
       updateHUD();
+      updateLevelUnlockUI();
       updateAudioUI();
       updateJammerHUD(0);
       updateDashHUD(0);
