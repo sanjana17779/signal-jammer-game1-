@@ -329,6 +329,14 @@
       letter-spacing: 1px;
       text-shadow: 0 0 8px rgba(83, 245, 255, 0.25);
     }
+    .hull-head { margin-top: 10px; }
+    #player-hull-bar {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #a54bff, #53f5ff);
+      box-shadow: 0 0 9px rgba(83, 245, 255, 0.42);
+      transition: width 180ms ease;
+    }
 
     #canvas-wrap {
       position: absolute;
@@ -556,6 +564,8 @@
         <div class="integrity-track"><div id="integrity-bar"></div></div>
         <div class="objective-line"><span>SIGNALS NEUTRALIZED</span><span id="blocked-count">000</span></div>
         <div id="objective-status">UPLINK STABLE</div>
+        <div class="integrity-head hull-head"><span>DRONE HULL</span><span id="player-hull-text">100%</span></div>
+        <div class="integrity-track"><div id="player-hull-bar"></div></div>
       </div>
     </aside>
 
@@ -591,6 +601,8 @@
       const blockedCountEl = document.getElementById("blocked-count");
       const objectiveStatusEl = document.getElementById("objective-status");
       const networkStatusEl = document.getElementById("network-status");
+      const playerHullBar = document.getElementById("player-hull-bar");
+      const playerHullText = document.getElementById("player-hull-text");
       const waveName = document.getElementById("wave-name");
       const messageEl = document.getElementById("message");
       const speedEl = document.getElementById("drone-speed");
@@ -613,11 +625,28 @@
         waveDuration: 900,
         jamDuration: 1750
       };
+      const ENEMY_TYPES = {
+        interfaceDrone: {
+          name: "INTERFACE DRONE", color: "#ff456c", hp: 46, speed: 32, radius: 8,
+          coreDamage: 12, contactDamage: 12, projectileDamage: 8, attackRange: 165,
+          attackCooldown: 2400, projectileSpeed: 215, score: 110, credits: 12
+        },
+        corruptedWave: {
+          name: "CORRUPTED WAVE", color: "#bd68ff", hp: 76, speed: 23, radius: 13,
+          coreDamage: 22, contactDamage: 18, projectileDamage: 12, attackRange: 145,
+          attackCooldown: 3000, projectileSpeed: 175, weave: 21, score: 180, credits: 20
+        },
+        digitalParticle: {
+          name: "HOSTILE PARTICLE", color: "#ffc05c", hp: 27, speed: 48, radius: 6,
+          coreDamage: 7, contactDamage: 7, projectileDamage: 4, attackRange: 125,
+          attackCooldown: 3300, projectileSpeed: 270, weave: 9, score: 75, credits: 8
+        }
+      };
 
       let width = 0, height = 0, dpr = 1;
       let running = false, selected = "pulse", credits = 280, score = 0;
       let integrity = 100, wave = 1, spawnTimer = 0, waveTimer = 0, hostilesNeutralized = 0;
-      let enemies = [], towers = [], shots = [], particles = [], ripples = [], ambient = [];
+      let enemies = [], towers = [], shots = [], hostileShots = [], particles = [], ripples = [], ambient = [];
       let lastTime = 0, messageTimer = 0;
       let objectiveFeedback = "", objectiveFeedbackUntil = 0;
       let core, path;
@@ -644,7 +673,13 @@
             vy: 0,
             angle: 0,
             radius: 15,
-            impact: 0
+            impact: 0,
+            hull: 100,
+            invulnerableUntil: 0,
+            disabledUntil: 0,
+            hullRegenAt: 0,
+            damageFlash: 0,
+            recoveryFlash: 0
           };
         } else {
           player.x = Math.max(player.radius + 8, Math.min(width - player.radius - 8, player.x));
@@ -661,7 +696,7 @@
       }
 
       function buildPath() {
-        core = { x: width * 0.62, y: height * 0.5, r: 27, damageFlash: 0, recoveryFlash: 0 };
+        core = { x: width * 0.62, y: height * 0.5, r: 27, damageFlash: 0, recoveryFlash: 0, damageColor: "#ff456c" };
         path = [
           { x: -20, y: height * 0.18 },
           { x: width * 0.18, y: height * 0.18 },
@@ -697,6 +732,17 @@
         return total;
       }
 
+      function getEnemyPoint(enemy, time) {
+        const point = getPathPoint(enemy.distance);
+        const type = ENEMY_TYPES[enemy.type];
+        if (type.weave) {
+          const offset = Math.sin(time * (enemy.type === "digitalParticle" ? 0.012 : 0.003) + enemy.phase) * type.weave;
+          point.x += Math.cos(point.angle + Math.PI / 2) * offset;
+          point.y += Math.sin(point.angle + Math.PI / 2) * offset;
+        }
+        return point;
+      }
+
       function showMessage(text) {
         messageEl.textContent = text;
         messageEl.classList.add("visible");
@@ -713,6 +759,7 @@
         integrityText.textContent = pct + "%";
         integrityBar.style.background = pct < 35 ? "var(--red)" : pct < 70 ? "var(--amber)" : "var(--green)";
         blockedCountEl.textContent = String(hostilesNeutralized).padStart(3, "0");
+        updatePlayerHullHUD();
         updateObjectiveHUD(lastTime);
         document.querySelectorAll(".defense").forEach(button => {
           const cost = Number(button.dataset.cost);
@@ -728,6 +775,43 @@
         networkStatusEl.textContent = integrity <= 25 ? "CRITICAL" : integrity < 70 ? "DEGRADED" : "UPLINK STABLE";
         objectiveStatusEl.style.color = objectiveFeedbackUntil > time && objectiveFeedback.indexOf("BREACH") >= 0 ? "var(--red)" :
           integrity <= 25 ? "var(--red)" : integrity < 70 ? "var(--amber)" : "var(--cyan)";
+      }
+
+      function updatePlayerHullHUD() {
+        const hull = Math.max(0, Math.round(player.hull));
+        playerHullBar.style.width = hull + "%";
+        playerHullText.textContent = hull + "%";
+        playerHullBar.style.background = hull < 30 ? "var(--red)" : "linear-gradient(90deg, #a54bff, #53f5ff)";
+      }
+
+      function damagePlayer(amount, time) {
+        if (player.hull <= 0 || time < player.invulnerableUntil) return false;
+        player.hull = Math.max(0, player.hull - amount);
+        player.damageFlash = 1;
+        player.impact = 1;
+        player.invulnerableUntil = time + 780;
+        player.hullRegenAt = time + 3200;
+        updatePlayerHullHUD();
+
+        if (player.hull === 0) {
+          player.disabledUntil = time + 2400;
+          player.vx = 0;
+          player.vy = 0;
+          showMessage("DRONE DISABLED // REBOOTING");
+        } else {
+          showMessage("DRONE HIT // -" + amount + "% HULL");
+        }
+        return true;
+      }
+
+      function recoverPlayerHull(amount) {
+        if (player.hull <= 0) return 0;
+        const recovered = Math.min(amount, 100 - player.hull);
+        if (recovered <= 0) return 0;
+        player.hull += recovered;
+        player.recoveryFlash = 1;
+        updatePlayerHullHUD();
+        return recovered;
       }
 
       function recoverIntegrity(amount, time) {
@@ -777,6 +861,7 @@
           radius: 0,
           previousRadius: 0,
           hitEnemies: new Set(),
+          hitShots: new Set(),
           notified: false
         };
         ripples.push({ x: player.x, y: player.y, radius: 8, life: 1.2, color: "#53f5ff" });
@@ -793,7 +878,7 @@
 
           for (const enemy of enemies) {
             if (jammerPulse.hitEnemies.has(enemy)) continue;
-            const point = getPathPoint(enemy.distance);
+            const point = getEnemyPoint(enemy, time);
             const distance = Math.hypot(point.x - jammerPulse.x, point.y - jammerPulse.y);
             const innerEdge = Math.max(0, jammerPulse.previousRadius - enemy.radius);
             const outerEdge = jammerPulse.radius + enemy.radius;
@@ -803,6 +888,16 @@
               disrupted++;
             }
           }
+          for (const shot of hostileShots) {
+            if (jammerPulse.hitShots.has(shot)) continue;
+            const distance = Math.hypot(shot.x - jammerPulse.x, shot.y - jammerPulse.y);
+            if (distance >= jammerPulse.previousRadius - 4 && distance <= jammerPulse.radius + 4) {
+              jammerPulse.hitShots.add(shot);
+              shot.blocked = true;
+              disrupted++;
+            }
+          }
+          hostileShots = hostileShots.filter(shot => !shot.blocked);
 
           if (disrupted && !jammerPulse.notified) {
             jammerPulse.notified = true;
@@ -814,15 +909,20 @@
       }
 
       function spawnEnemy() {
-        const strong = wave >= 3 && Math.random() > 0.72;
-        const hp = (strong ? 72 : 38) + wave * 8;
+        const roll = Math.random();
+        const type = roll < 0.48 ? "interfaceDrone" : roll < 0.76 ? "corruptedWave" : "digitalParticle";
+        const config = ENEMY_TYPES[type];
+        const hp = config.hp + wave * 4;
         enemies.push({
+          type,
           distance: 0,
           hp,
           maxHp: hp,
-          speed: (strong ? 24 : 32) + wave * 1.5,
-          radius: strong ? 9 : 7,
-          strong,
+          speed: config.speed + Math.min(wave * 0.8, 10),
+          radius: config.radius,
+          contactDamage: config.contactDamage,
+          nextAttackAt: 0,
+          phase: Math.random() * Math.PI * 2,
           jammedUntil: 0,
           pulse: Math.random() * 6
         });
@@ -1071,7 +1171,7 @@
         const pulse = 1 + Math.sin(time * 0.003) * 0.04;
         ctx.scale(pulse, pulse);
         const underAttack = core.damageFlash > 0;
-        const glowColor = underAttack ? "#ef776f" : "#53f5ff";
+        const glowColor = underAttack ? core.damageColor : "#53f5ff";
         ctx.shadowBlur = 18 + core.recoveryFlash * 12 + core.damageFlash * 16;
         ctx.shadowColor = glowColor;
         ctx.fillStyle = "rgba(15, 20, 66, 0.9)";
@@ -1175,25 +1275,73 @@
       }
 
       function drawEnemy(enemy, time) {
-        const p = getPathPoint(enemy.distance);
+        const type = ENEMY_TYPES[enemy.type];
+        const p = getEnemyPoint(enemy, time);
         const jammed = enemy.jammedUntil > time;
         ctx.save();
         ctx.translate(p.x, p.y);
-        ctx.rotate(p.angle);
+        ctx.rotate(p.angle + (enemy.type === "digitalParticle" ? time * 0.0012 : 0));
         enemy.pulse += 0.04;
-        ctx.strokeStyle = jammed ? "#53f5ff" : enemy.strong ? "#ef776f" : "#a981ff";
-        ctx.fillStyle = "rgba(12,14,39,0.94)";
+        const color = jammed ? "#53f5ff" : type.color;
+        ctx.strokeStyle = color;
+        ctx.fillStyle = jammed ? "rgba(16, 44, 75, 0.94)" : "rgba(18, 15, 42, 0.94)";
         ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(enemy.radius, 0);
-        ctx.lineTo(0, enemy.radius);
-        ctx.lineTo(-enemy.radius, 0);
-        ctx.lineTo(0, -enemy.radius);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = jammed ? "#eaffff" : enemy.strong ? "#ef776f" : "#53f5ff";
-        ctx.fillRect(-2, -2, 4, 4);
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = color;
+
+        if (enemy.type === "interfaceDrone") {
+          ctx.beginPath();
+          ctx.moveTo(enemy.radius + 3, 0);
+          ctx.lineTo(1, -enemy.radius);
+          ctx.lineTo(-enemy.radius, -enemy.radius + 2);
+          ctx.lineTo(-enemy.radius + 2, 0);
+          ctx.lineTo(-enemy.radius, enemy.radius - 2);
+          ctx.lineTo(1, enemy.radius);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(-2, -enemy.radius + 2); ctx.lineTo(-7, -enemy.radius - 4);
+          ctx.moveTo(-2, enemy.radius - 2); ctx.lineTo(-7, enemy.radius + 4);
+          ctx.stroke();
+          ctx.fillStyle = jammed ? "#eaffff" : "#fff0f3";
+          ctx.fillRect(1, -2, 3, 4);
+        } else if (enemy.type === "corruptedWave") {
+          const distortion = Math.sin(time * 0.018 + enemy.phase) * 3;
+          ctx.globalAlpha = 0.78;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, enemy.radius * 1.65 + distortion, enemy.radius * 0.9, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 0.42;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, enemy.radius * 1.25, enemy.radius * 0.58, 0, Math.PI * 0.1, Math.PI * 1.9);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.beginPath();
+          ctx.moveTo(enemy.radius, 0); ctx.lineTo(2, -enemy.radius);
+          ctx.lineTo(-enemy.radius, -enemy.radius / 2); ctx.lineTo(-enemy.radius / 2, 0);
+          ctx.lineTo(-enemy.radius, enemy.radius / 2); ctx.lineTo(2, enemy.radius);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = jammed ? "#eaffff" : "#efcaff";
+          ctx.fillRect(-2, -2, 4, 4);
+        } else {
+          for (let bit = 0; bit < 5; bit++) {
+            const angle = bit * Math.PI * 0.4 + enemy.phase;
+            const orbit = enemy.radius * (0.65 + (bit % 2) * 0.35);
+            const size = bit === 0 ? 3 : 1.8;
+            ctx.globalAlpha = 0.62 + (Math.sin(time * 0.02 + bit) + 1) * 0.19;
+            ctx.fillStyle = color;
+            ctx.fillRect(Math.cos(angle) * orbit - size / 2, Math.sin(angle) * orbit - size / 2, size, size);
+          }
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = jammed ? "#eaffff" : "#fff1ce";
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
 
         if (jammed) {
@@ -1206,10 +1354,10 @@
           ctx.restore();
         }
 
-        const barW = 22;
+        const barW = enemy.radius * 3;
         ctx.fillStyle = "rgba(0,0,0,0.5)";
         ctx.fillRect(p.x - barW / 2, p.y - enemy.radius - 9, barW, 2);
-        ctx.fillStyle = enemy.strong ? "#ef776f" : "#53f5ff";
+        ctx.fillStyle = color;
         ctx.fillRect(p.x - barW / 2, p.y - enemy.radius - 9, barW * Math.max(0, enemy.hp / enemy.maxHp), 2);
       }
 
@@ -1218,7 +1366,7 @@
         const dy = player.y - y;
         const minDistance = player.radius + radius;
         const distance = Math.hypot(dx, dy);
-        if (distance >= minDistance) return;
+        if (distance >= minDistance) return false;
 
         const nx = distance > 0 ? dx / distance : 1;
         const ny = distance > 0 ? dy / distance : 0;
@@ -1231,10 +1379,26 @@
           player.vy -= normalSpeed * ny;
         }
         player.impact = 1;
+        return true;
       }
 
-      function updatePlayer(dt) {
+      function updatePlayer(dt, time) {
         const seconds = dt / 1000;
+        if (player.hull <= 0) {
+          if (time < player.disabledUntil) {
+            player.vx = 0;
+            player.vy = 0;
+            speedEl.textContent = "SPD 000";
+            return;
+          }
+          player.hull = 55;
+          player.invulnerableUntil = time + 1200;
+          player.hullRegenAt = time + 3000;
+          player.recoveryFlash = 1;
+          updatePlayerHullHUD();
+          showMessage("DRONE REBOOTED // HULL 55%");
+        }
+
         const left = heldKeys.has("a") || heldKeys.has("arrowleft");
         const right = heldKeys.has("d") || heldKeys.has("arrowright");
         const up = heldKeys.has("w") || heldKeys.has("arrowup");
@@ -1274,8 +1438,8 @@
 
         for (const tower of towers) resolvePlayerCollision(tower.x, tower.y, 19);
         for (const enemy of enemies) {
-          const point = getPathPoint(enemy.distance);
-          resolvePlayerCollision(point.x, point.y, enemy.radius + 3);
+          const point = getEnemyPoint(enemy, time);
+          if (resolvePlayerCollision(point.x, point.y, enemy.radius + 3)) damagePlayer(enemy.contactDamage, time);
         }
         resolvePlayerCollision(core.x, core.y, core.r + 5);
         if (player.x < minX) { player.x = minX; player.vx = Math.max(0, player.vx); }
@@ -1283,6 +1447,14 @@
         if (player.y < minY) { player.y = minY; player.vy = Math.max(0, player.vy); }
         if (player.y > maxY) { player.y = maxY; player.vy = Math.min(0, player.vy); }
 
+        if (time >= player.hullRegenAt && player.hull < 100) {
+          const previousHull = Math.round(player.hull);
+          player.hull = Math.min(100, player.hull + 4 * seconds);
+          if (Math.round(player.hull) !== previousHull) updatePlayerHullHUD();
+          player.recoveryFlash = Math.max(player.recoveryFlash, 0.2);
+        }
+        player.damageFlash = Math.max(0, player.damageFlash - seconds * 2.4);
+        player.recoveryFlash = Math.max(0, player.recoveryFlash - seconds * 1.4);
         const speed = Math.hypot(player.vx, player.vy);
         if (speed > 7) {
           const targetAngle = Math.atan2(player.vy, player.vx);
@@ -1291,6 +1463,46 @@
         }
         player.impact = Math.max(0, player.impact - seconds * 2.8);
         speedEl.textContent = "SPD " + String(Math.round(speed)).padStart(3, "0");
+      }
+
+      function updateHostileCombat(dt, time) {
+        const seconds = dt / 1000;
+        for (const enemy of enemies) {
+          const type = ENEMY_TYPES[enemy.type];
+          if (!type.projectileDamage || enemy.jammedUntil > time || player.hull <= 0 || time < enemy.nextAttackAt) continue;
+          const point = getEnemyPoint(enemy, time);
+          const dx = player.x - point.x;
+          const dy = player.y - point.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance > type.attackRange || distance === 0) continue;
+
+          hostileShots.push({
+            x: point.x,
+            y: point.y,
+            vx: dx / distance * type.projectileSpeed,
+            vy: dy / distance * type.projectileSpeed,
+            damage: type.projectileDamage,
+            color: type.color,
+            sourceType: enemy.type,
+            radius: enemy.type === "corruptedWave" ? 6 : enemy.type === "digitalParticle" ? 2.5 : 3.5,
+            life: 2.6
+          });
+          enemy.nextAttackAt = time + type.attackCooldown;
+        }
+
+        for (let i = hostileShots.length - 1; i >= 0; i--) {
+          const shot = hostileShots[i];
+          shot.x += shot.vx * seconds;
+          shot.y += shot.vy * seconds;
+          shot.life -= seconds;
+          if (Math.hypot(shot.x - player.x, shot.y - player.y) <= player.radius + shot.radius) {
+            damagePlayer(shot.damage, time);
+            ripples.push({ x: shot.x, y: shot.y, radius: 5, life: 0.75, color: shot.color });
+            hostileShots.splice(i, 1);
+          } else if (shot.life <= 0 || shot.x < -20 || shot.x > width + 20 || shot.y < -20 || shot.y > height + 20) {
+            hostileShots.splice(i, 1);
+          }
+        }
       }
 
       function drawPlayer(time) {
@@ -1316,12 +1528,13 @@
         ctx.ellipse(0, 0, 22 + Math.sin(time * 0.003) * 1.5, 11, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.globalAlpha = 0.18 + player.impact * 0.48;
-        ctx.strokeStyle = player.impact > 0.1 ? "#ffffff" : "#a981ff";
+        ctx.strokeStyle = player.damageFlash > 0 ? "#ff456c" : player.recoveryFlash > 0 ? "#53f5ff" : "#a981ff";
         ctx.beginPath();
         ctx.arc(0, 0, 25 + player.impact * 4, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.globalAlpha = 1;
+        const blinking = time < player.invulnerableUntil && Math.floor(time / 90) % 2 === 0;
+        ctx.globalAlpha = blinking ? 0.35 : 1;
         ctx.shadowBlur = 13;
         ctx.shadowColor = "#53f5ff";
         ctx.fillStyle = "rgba(14, 22, 62, 0.97)";
@@ -1424,7 +1637,7 @@
 
       function update(dt, time) {
         if (!running) return;
-        updatePlayer(dt);
+        updatePlayer(dt, time);
         updateJammer(dt, time);
         core.damageFlash = Math.max(0, core.damageFlash - dt * 0.0014);
         core.recoveryFlash = Math.max(0, core.recoveryFlash - dt * 0.0012);
@@ -1441,6 +1654,7 @@
           credits += 75;
           waveName.textContent = "WAVE " + String(wave).padStart(2, "0") + " ACTIVE";
           const recovered = recoverIntegrity(8, time);
+          recoverPlayerHull(16);
           showMessage(recovered ?
             "WAVE SECURED // +75 CREDITS // UPLINK +" + recovered + "%" :
             "WAVE SECURED // BONUS 75 CREDITS");
@@ -1452,24 +1666,27 @@
           if (enemy.jammedUntil <= time) enemy.distance += enemy.speed * dt / 1000;
           if (enemy.distance >= pathLength()) {
             enemies.splice(i, 1);
-            const damage = enemy.strong ? 18 : 10;
+            const damage = ENEMY_TYPES[enemy.type].coreDamage;
             integrity = Math.max(0, integrity - damage);
             core.damageFlash = 1;
             objectiveFeedback = "SIGNAL BREACH -" + damage + "%";
             objectiveFeedbackUntil = time + 1800;
-            ripples.push({ x: core.x, y: core.y, radius: 16, life: 1, color: "#ef776f" });
-            showMessage("UPLINK BREACH // -" + damage + "% SIGNAL");
+            core.damageColor = ENEMY_TYPES[enemy.type].color;
+            ripples.push({ x: core.x, y: core.y, radius: 16, life: 1, color: core.damageColor });
+            showMessage("UPLINK BREACH // " + ENEMY_TYPES[enemy.type].name + " -" + damage + "%");
             updateHUD();
             if (integrity <= 0) endGame();
           }
         }
+
+        updateHostileCombat(dt, time);
 
         for (const tower of towers) {
           const type = TYPES[tower.type];
           if (time - tower.lastShot < type.cooldown) continue;
           let target = null, targetDistance = Infinity;
           for (const enemy of enemies) {
-            const p = getPathPoint(enemy.distance);
+            const p = getEnemyPoint(enemy, time);
             const d = Math.hypot(p.x - tower.x, p.y - tower.y);
             if (d <= type.range && enemy.distance < targetDistance) {
               target = enemy;
@@ -1477,16 +1694,18 @@
             }
           }
           if (target) {
-            const p = getPathPoint(target.distance);
+            const p = getEnemyPoint(target, time);
             tower.angle = Math.atan2(p.y - tower.y, p.x - tower.x);
             tower.lastShot = time;
             shots.push({ x1: tower.x, y1: tower.y, x2: p.x, y2: p.y, life: 1, color: type.color });
             target.hp -= type.damage;
             if (target.hp <= 0) {
-              score += target.strong ? 180 : 100;
-              credits += target.strong ? 18 : 12;
+              const reward = ENEMY_TYPES[target.type];
+              score += reward.score;
+              credits += reward.credits;
               hostilesNeutralized++;
               recoverIntegrity(2, time);
+              recoverPlayerHull(6);
               for (let k = 0; k < 8; k++) particles.push({
                 x: p.x, y: p.y,
                 vx: (Math.random() - 0.5) * 40,
@@ -1518,6 +1737,29 @@
 
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
+        for (const shot of hostileShots) {
+          ctx.globalAlpha = Math.min(1, shot.life);
+          ctx.strokeStyle = shot.color;
+          ctx.fillStyle = shot.color;
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = shot.color;
+          ctx.lineWidth = shot.sourceType === "corruptedWave" ? 1.8 : 1;
+          ctx.beginPath();
+          ctx.moveTo(shot.x - shot.vx * 0.055, shot.y - shot.vy * 0.055);
+          ctx.lineTo(shot.x, shot.y);
+          ctx.stroke();
+          ctx.beginPath();
+          if (shot.sourceType === "corruptedWave") {
+            ctx.arc(shot.x, shot.y, shot.radius + Math.sin(time * 0.02) * 1.5, 0, Math.PI * 2);
+          } else {
+            ctx.moveTo(shot.x + shot.radius, shot.y);
+            ctx.lineTo(shot.x, shot.y + shot.radius);
+            ctx.lineTo(shot.x - shot.radius, shot.y);
+            ctx.lineTo(shot.x, shot.y - shot.radius);
+            ctx.closePath();
+          }
+          ctx.fill();
+        }
         for (const shot of shots) {
           ctx.globalAlpha = Math.max(0, shot.life);
           ctx.strokeStyle = shot.color;
@@ -1567,7 +1809,7 @@
       }
 
       function resetGame() {
-        enemies = []; towers = []; shots = []; particles = []; ripples = [];
+        enemies = []; towers = []; shots = []; hostileShots = []; particles = []; ripples = [];
         credits = 280; score = 0; integrity = 100; wave = 1; hostilesNeutralized = 0;
         objectiveFeedback = ""; objectiveFeedbackUntil = 0;
         jammerEnergy = JAMMER.maxEnergy;
@@ -1576,6 +1818,8 @@
         core.damageFlash = 0; core.recoveryFlash = 0;
         player.x = width * 0.1; player.y = height * 0.86;
         player.vx = 0; player.vy = 0; player.angle = 0; player.impact = 0;
+        player.hull = 100; player.invulnerableUntil = 0; player.disabledUntil = 0;
+        player.hullRegenAt = 0; player.damageFlash = 0; player.recoveryFlash = 0;
         heldKeys.clear();
         spawnTimer = 0; waveTimer = 0; running = true;
         waveName.textContent = "WAVE 01 ACTIVE";
