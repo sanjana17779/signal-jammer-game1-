@@ -2327,6 +2327,11 @@
       let jammerPulse = null;
       let screenShake = { startedAt: 0, duration: 0, strength: 0 };
       let screenFlash = { startedAt: 0, duration: 0, color: "#53f5ff" };
+      let slowMoUntil = 0;
+
+      function triggerSlowMotion(time, durationMs) {
+        slowMoUntil = Math.max(slowMoUntil, time + (durationMs || 260));
+      }
 
       function resize() {
         const rect = wrap.getBoundingClientRect();
@@ -3438,7 +3443,9 @@
         emitParticles(x, y, 9, "#eaffff", 115, 0.5);
         emitParticles(x, y, 6, "#bd83ff", 78, 0.72);
         ripples.push({ x, y, radius: Math.max(8, radius * 0.45), life: 0.95, color });
-        if (shakeStrength > 0) triggerScreenShake(time, shakeStrength, 190);
+        ripples.push({ x, y, radius: Math.max(4, radius * 0.18), life: 1.15, color: "#eaffff" });
+        if (radius >= 28) triggerSlowMotion(time, 280);
+        if (shakeStrength > 0) triggerScreenShake(time, shakeStrength * 1.18, 220);
       }
 
       function updateDashHUD(time) {
@@ -3599,6 +3606,8 @@
         jammerEnergy -= cost;
         jammerReadyAt = time + getJammerCooldown();
         AudioEngine.playJammer();
+        triggerSlowMotion(time, 240);
+        triggerScreenShake(time, 3.2, 180);
         jammerPulse = {
           startedAt: time,
           x: player.x,
@@ -5553,11 +5562,19 @@
           ctx.fillRect(0, 0, width, height);
           ctx.globalAlpha = 1;
         }
+        if (time < slowMoUntil) {
+          const slowGrad = ctx.createRadialGradient(width * 0.5, height * 0.5, Math.min(width, height) * 0.25, width * 0.5, height * 0.5, Math.max(width, height) * 0.68);
+          slowGrad.addColorStop(0, "rgba(0,0,0,0)");
+          slowGrad.addColorStop(1, "rgba(83,245,255,0.16)");
+          ctx.fillStyle = slowGrad;
+          ctx.fillRect(0, 0, width, height);
+        }
         ctx.restore();
       }
 
       function loop(time) {
-        const dt = Math.min(33, time - lastTime || 16);
+        const rawDt = Math.min(33, time - lastTime || 16);
+        const dt = time < slowMoUntil ? rawDt * 0.42 : rawDt;
         lastTime = time;
         update(dt, time);
         updateObjectiveHUD(time);
