@@ -931,6 +931,58 @@
       font-weight: normal;
     }
 
+    .overlay-quick-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 9px;
+    }
+    .overlay-mini-btn {
+      height: 30px;
+      border: 1px solid rgba(83, 145, 255, 0.3);
+      background: rgba(12, 18, 48, 0.72);
+      color: #a8b7eb;
+      font-family: inherit;
+      font-size: 7px;
+      letter-spacing: 1.4px;
+      cursor: pointer;
+      transition: transform 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+    }
+    .overlay-mini-btn:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      transform: translateY(-1px);
+      box-shadow: 0 0 12px rgba(83, 245, 255, 0.2);
+    }
+    #resume-button {
+      display: none;
+      width: 100%;
+      height: 44px;
+      border: 1px solid #3dffcc;
+      background: rgba(61, 255, 204, 0.14);
+      color: #3dffcc;
+      font-family: inherit;
+      font-size: 10px;
+      letter-spacing: 3px;
+      cursor: pointer;
+      box-shadow: 0 0 18px rgba(61, 255, 204, 0.2);
+      transition: 150ms ease;
+    }
+    #resume-button.visible { display: block; }
+    #resume-button:hover { background: #3dffcc; color: #07141e; }
+    #instructions-box {
+      display: none;
+      margin-top: 10px;
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      background: rgba(6, 10, 28, 0.82);
+      color: #b5c3f0;
+      font-size: 7px;
+      line-height: 1.65;
+      letter-spacing: 0.6px;
+      text-align: left;
+    }
+    #instructions-box.open { display: block; }
     #start-overlay {
       position: absolute;
       z-index: 30;
@@ -939,7 +991,7 @@
       place-items: center;
       background: radial-gradient(ellipse at center, rgba(9, 10, 30, 0.72), rgba(4, 5, 17, 0.91));
       backdrop-filter: blur(5px);
-      transition: opacity 220ms ease;
+      transition: opacity 260ms ease, transform 260ms ease;
     }
     #start-overlay.hidden {
       opacity: 0;
@@ -1512,9 +1564,23 @@
           <div class="overlay-stat"><label>RATING</label><strong id="stat-rating">A</strong></div>
         </div>
         <div class="overlay-actions">
+          <button id="resume-button" type="button">▶ RESUME MISSION</button>
           <button id="start-training-button" type="button">START LEVEL 1 // TRAINING</button>
           <button id="start-level2-button" type="button" disabled>🔒 LEVEL 2 // LOCKED</button>
           <button id="start-button" type="button">ENDLESS DEFENSE</button>
+        </div>
+        <div class="overlay-quick-row">
+          <button id="menu-instructions-btn" class="overlay-mini-btn" type="button">INSTRUCTIONS</button>
+          <button id="menu-settings-btn" class="overlay-mini-btn" type="button">SETTINGS</button>
+          <button id="menu-restart-btn" class="overlay-mini-btn" type="button">RESTART</button>
+        </div>
+        <div id="instructions-box">
+          <strong style="color:#53f5ff;">CONTROLS &amp; OBJECTIVES</strong><br>
+          • <b>WASD / ARROWS</b>: Pilot drone &amp; grab glowing power-ups<br>
+          • <b>CLICK</b>: Deploy Pulse / Beam / Ion defense towers<br>
+          • <b>SPACE</b>: Signal Jammer EMP pulse (blocks &amp; stuns)<br>
+          • <b>SHIFT</b>: Aegis Dash-Strike (shields &amp; purges nodes)<br>
+          • <b>M</b>: Mute / unmute audio &nbsp;·&nbsp; <b>ESC</b>: Pause / Resume
         </div>
       </div>
     </div>
@@ -1539,6 +1605,11 @@
       const startTrainingButton = document.getElementById("start-training-button");
       const startLevel2Button = document.getElementById("start-level2-button");
       const startButton = document.getElementById("start-button");
+      const resumeButton = document.getElementById("resume-button");
+      const menuInstructionsBtn = document.getElementById("menu-instructions-btn");
+      const menuSettingsBtn = document.getElementById("menu-settings-btn");
+      const menuRestartBtn = document.getElementById("menu-restart-btn");
+      const instructionsBox = document.getElementById("instructions-box");
       const bossHudEl = document.getElementById("boss-hud");
       const bossNameEl = document.getElementById("boss-name");
       const bossHpTextEl = document.getElementById("boss-hp-text");
@@ -6157,9 +6228,48 @@
       startButton.addEventListener("click", () => {
         AudioEngine.unlock();
         AudioEngine.playUiTick();
+        if (resumeButton) resumeButton.classList.remove("visible");
         resetGame("endless");
         overlay.classList.add("hidden");
       });
+      if (resumeButton) {
+        resumeButton.addEventListener("click", () => {
+          AudioEngine.unlock();
+          AudioEngine.playUiTick();
+          running = true;
+          resumeButton.classList.remove("visible");
+          overlay.classList.add("hidden");
+          AudioEngine.setCombatState(true);
+          updateTrainingHUD(lastTime);
+          updateBossHUD();
+        });
+      }
+      if (menuInstructionsBtn && instructionsBox) {
+        menuInstructionsBtn.addEventListener("click", () => {
+          AudioEngine.unlock();
+          AudioEngine.playUiTick();
+          instructionsBox.classList.toggle("open");
+        });
+      }
+      if (menuSettingsBtn) {
+        menuSettingsBtn.addEventListener("click", event => {
+          event.stopPropagation();
+          AudioEngine.unlock();
+          AudioEngine.playUiTick();
+          const isOpen = audioPanel.classList.toggle("open");
+          audioSettingsButton.classList.toggle("open", isOpen);
+          audioSettingsButton.setAttribute("aria-expanded", String(isOpen));
+        });
+      }
+      if (menuRestartBtn) {
+        menuRestartBtn.addEventListener("click", () => {
+          AudioEngine.unlock();
+          AudioEngine.playUiTick();
+          if (resumeButton) resumeButton.classList.remove("visible");
+          resetGame(gameMode);
+          overlay.classList.add("hidden");
+        });
+      }
       window.addEventListener("resize", resize);
       window.addEventListener("keydown", event => {
         const key = event.key.toLowerCase();
@@ -6195,6 +6305,9 @@
           heldKeys.clear();
           AudioEngine.setCombatState(false);
           AudioEngine.updateMovement(0, false, false);
+          if (resumeButton) resumeButton.classList.add("visible");
+          overlayEyebrowEl.textContent = "PAUSED // " + (gameMode === "training" ? "LEVEL 01" : gameMode === "level2" ? "LEVEL 02" : "ENDLESS");
+          overlayTitleEl.textContent = "MISSION PAUSED";
           updateTrainingHUD(lastTime);
           updateBossHUD();
           updateJammerHUD(lastTime);
