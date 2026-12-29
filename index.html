@@ -238,6 +238,60 @@
       font-size: 9px;
     }
 
+    #jammer-panel { padding-bottom: 10px; }
+    #jammer-button {
+      width: calc(100% - 16px);
+      min-height: 48px;
+      margin: 8px 8px 7px;
+      border: 1px solid rgba(83, 245, 255, 0.36);
+      background: linear-gradient(110deg, rgba(83, 245, 255, 0.1), rgba(151, 87, 255, 0.1));
+      color: #dceaff;
+      cursor: pointer;
+      font: inherit;
+      text-align: left;
+      transition: 150ms ease;
+    }
+    #jammer-button:hover:not(:disabled),
+    #jammer-button.active {
+      border-color: var(--cyan);
+      box-shadow: 0 0 16px rgba(83, 245, 255, 0.2), inset 0 0 15px rgba(83, 245, 255, 0.08);
+    }
+    #jammer-button:disabled { opacity: 0.52; cursor: not-allowed; }
+    #jammer-button strong,
+    #jammer-button small { display: block; }
+    #jammer-button strong {
+      color: var(--cyan);
+      font-size: 8px;
+      letter-spacing: 1px;
+    }
+    #jammer-button small {
+      margin-top: 5px;
+      color: #939dc9;
+      font-size: 7px;
+      letter-spacing: 1px;
+    }
+    .jammer-readout {
+      display: flex;
+      justify-content: space-between;
+      padding: 0 10px;
+      color: #9aa8d8;
+      font-size: 7px;
+      letter-spacing: 1px;
+    }
+    #jammer-status { color: var(--cyan); }
+    .jammer-track {
+      height: 4px;
+      margin: 7px 10px 0;
+      background: #1b1b42;
+    }
+    #jammer-energy-bar {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #498dff, #53f5ff);
+      box-shadow: 0 0 9px rgba(83, 245, 255, 0.45);
+      transition: width 120ms linear;
+    }
+
     #integrity { margin-top: auto; padding: 10px 12px 12px; }
     .integrity-head {
       display: flex;
@@ -472,6 +526,15 @@
           </button>
         </div>
       </div>
+      <div class="panel" id="jammer-panel">
+        <div class="panel-title">SIGNAL JAMMER</div>
+        <button id="jammer-button" type="button" aria-label="Activate signal jammer pulse with Space">
+          <strong>◉ INTERFERENCE PULSE</strong>
+          <small>SPACE // ENERGY 38</small>
+        </button>
+        <div class="jammer-readout"><span id="jammer-status">STANDBY</span><span id="jammer-energy-text">100%</span></div>
+        <div class="jammer-track"><div id="jammer-energy-bar"></div></div>
+      </div>
       <div class="panel" id="integrity">
         <div class="integrity-head"><span>CORE INTEGRITY</span><span id="integrity-text">100%</span></div>
         <div class="integrity-track"><div id="integrity-bar"></div></div>
@@ -481,7 +544,7 @@
     <section id="canvas-wrap">
       <canvas id="game"></canvas>
       <div id="wave-banner">SECTOR 7G<strong id="wave-name">AWAITING CONTACT</strong></div>
-      <div id="flight-hud">PILOT DRONE <strong>WASD / ARROWS</strong><strong id="drone-speed">SPD 000</strong></div>
+      <div id="flight-hud">PILOT DRONE <strong>WASD / ARROWS</strong><strong id="drone-speed">SPD 000</strong><strong>SPACE // JAM</strong></div>
       <div id="message"></div>
     </section>
 
@@ -489,7 +552,7 @@
       <div class="start-card">
         <div class="eyebrow">OPERATION G0465</div>
         <h1>SIGNAL DEFENSE</h1>
-        <p>Protect the core node. Deploy defense modules<br>and stop hostile signals before they breach.</p>
+        <p>Pilot with WASD / arrows. Deploy defense modules.<br>Tap Space to block hostile signals.</p>
         <button id="start-button">INITIALIZE DEFENSE</button>
       </div>
     </div>
@@ -510,11 +573,24 @@
       const waveName = document.getElementById("wave-name");
       const messageEl = document.getElementById("message");
       const speedEl = document.getElementById("drone-speed");
+      const jammerButton = document.getElementById("jammer-button");
+      const jammerStatus = document.getElementById("jammer-status");
+      const jammerEnergyText = document.getElementById("jammer-energy-text");
+      const jammerEnergyBar = document.getElementById("jammer-energy-bar");
 
       const TYPES = {
         pulse: { cost: 60, range: 92, damage: 13, cooldown: 420, color: "#53f5ff" },
         beam: { cost: 95, range: 150, damage: 24, cooldown: 680, color: "#528cff" },
         ion: { cost: 140, range: 78, damage: 9, cooldown: 260, color: "#bd83ff" }
+      };
+      const JAMMER = {
+        cost: 38,
+        maxEnergy: 100,
+        rechargePerSecond: 14,
+        cooldown: 2400,
+        waveRadius: 168,
+        waveDuration: 900,
+        jamDuration: 1750
       };
 
       let width = 0, height = 0, dpr = 1;
@@ -525,6 +601,9 @@
       let core, path;
       let player = null;
       const heldKeys = new Set();
+      let jammerEnergy = JAMMER.maxEnergy;
+      let jammerReadyAt = 0;
+      let jammerPulse = null;
 
       function resize() {
         const rect = wrap.getBoundingClientRect();
@@ -617,6 +696,77 @@
         });
       }
 
+      function updateJammerHUD(time) {
+        const cooldownRemaining = Math.max(0, jammerReadyAt - time);
+        const energyPercent = Math.round(jammerEnergy / JAMMER.maxEnergy * 100);
+        jammerEnergyBar.style.width = energyPercent + "%";
+        jammerEnergyText.textContent = energyPercent + "%";
+        jammerButton.disabled = !running || cooldownRemaining > 0 || jammerEnergy < JAMMER.cost;
+        jammerButton.classList.toggle("active", Boolean(jammerPulse));
+
+        if (!running) jammerStatus.textContent = "STANDBY";
+        else if (jammerPulse) jammerStatus.textContent = "PULSE ACTIVE";
+        else if (cooldownRemaining > 0) jammerStatus.textContent = "COOLDOWN " + (cooldownRemaining / 1000).toFixed(1) + "s";
+        else if (jammerEnergy < JAMMER.cost) jammerStatus.textContent = "RECHARGING";
+        else jammerStatus.textContent = "READY";
+      }
+
+      function activateJammer(time) {
+        if (!running) return;
+        if (time < jammerReadyAt) {
+          showMessage("JAMMER COOLING // " + ((jammerReadyAt - time) / 1000).toFixed(1) + "s");
+          return;
+        }
+        if (jammerEnergy < JAMMER.cost) {
+          showMessage("INSUFFICIENT JAMMER ENERGY");
+          return;
+        }
+
+        jammerEnergy -= JAMMER.cost;
+        jammerReadyAt = time + JAMMER.cooldown;
+        jammerPulse = {
+          startedAt: time,
+          x: player.x,
+          y: player.y,
+          radius: 0,
+          previousRadius: 0,
+          hitEnemies: new Set(),
+          notified: false
+        };
+        ripples.push({ x: player.x, y: player.y, radius: 8, life: 1.2, color: "#53f5ff" });
+        updateJammerHUD(time);
+      }
+
+      function updateJammer(dt, time) {
+        jammerEnergy = Math.min(JAMMER.maxEnergy, jammerEnergy + JAMMER.rechargePerSecond * dt / 1000);
+        if (jammerPulse) {
+          const progress = Math.min(1, (time - jammerPulse.startedAt) / JAMMER.waveDuration);
+          jammerPulse.previousRadius = jammerPulse.radius;
+          jammerPulse.radius = JAMMER.waveRadius * progress;
+          let disrupted = 0;
+
+          for (const enemy of enemies) {
+            if (jammerPulse.hitEnemies.has(enemy)) continue;
+            const point = getPathPoint(enemy.distance);
+            const distance = Math.hypot(point.x - jammerPulse.x, point.y - jammerPulse.y);
+            const innerEdge = Math.max(0, jammerPulse.previousRadius - enemy.radius);
+            const outerEdge = jammerPulse.radius + enemy.radius;
+            if (distance >= innerEdge && distance <= outerEdge) {
+              jammerPulse.hitEnemies.add(enemy);
+              enemy.jammedUntil = Math.max(enemy.jammedUntil, time + JAMMER.jamDuration);
+              disrupted++;
+            }
+          }
+
+          if (disrupted && !jammerPulse.notified) {
+            jammerPulse.notified = true;
+            showMessage("HOSTILE SIGNAL INTERFERENCE BLOCKED");
+          }
+          if (progress >= 1) jammerPulse = null;
+        }
+        updateJammerHUD(time);
+      }
+
       function spawnEnemy() {
         const strong = wave >= 3 && Math.random() > 0.72;
         const hp = (strong ? 72 : 38) + wave * 8;
@@ -627,6 +777,7 @@
           speed: (strong ? 24 : 32) + wave * 1.5,
           radius: strong ? 9 : 7,
           strong,
+          jammedUntil: 0,
           pulse: Math.random() * 6
         });
       }
@@ -894,11 +1045,12 @@
 
       function drawEnemy(enemy, time) {
         const p = getPathPoint(enemy.distance);
+        const jammed = enemy.jammedUntil > time;
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
         enemy.pulse += 0.04;
-        ctx.strokeStyle = enemy.strong ? "#ef776f" : "#a981ff";
+        ctx.strokeStyle = jammed ? "#53f5ff" : enemy.strong ? "#ef776f" : "#a981ff";
         ctx.fillStyle = "rgba(12,14,39,0.94)";
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -909,9 +1061,19 @@
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = enemy.strong ? "#ef776f" : "#53f5ff";
+        ctx.fillStyle = jammed ? "#eaffff" : enemy.strong ? "#ef776f" : "#53f5ff";
         ctx.fillRect(-2, -2, 4, 4);
         ctx.restore();
+
+        if (jammed) {
+          ctx.save();
+          ctx.globalAlpha = 0.5 + Math.sin(time * 0.018) * 0.18;
+          ctx.strokeStyle = "#53f5ff";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, enemy.radius + 5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
 
         const barW = 22;
         ctx.fillStyle = "rgba(0,0,0,0.5)";
@@ -1080,9 +1242,59 @@
         ctx.restore();
       }
 
+      function drawJammerPulse(time) {
+        if (!jammerPulse) return;
+        const progress = Math.min(1, (time - jammerPulse.startedAt) / JAMMER.waveDuration);
+        const radius = JAMMER.waveRadius * progress;
+        const alpha = 1 - progress;
+
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.translate(jammerPulse.x, jammerPulse.y);
+        ctx.globalAlpha = 0.13 * alpha;
+        ctx.fillStyle = "#53f5ff";
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(8, radius), 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.85 * alpha;
+        ctx.strokeStyle = "#53f5ff";
+        ctx.shadowBlur = 24;
+        ctx.shadowColor = "#53f5ff";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(8, radius), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 0.48 * alpha;
+        ctx.strokeStyle = "#bd83ff";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(4, radius - 12), 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.45 * alpha;
+        ctx.lineWidth = 1;
+        for (let spoke = 0; spoke < 12; spoke++) {
+          const angle = spoke * Math.PI / 6 + progress * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
+          ctx.lineTo(Math.cos(angle) * (radius + 7), Math.sin(angle) * (radius + 7));
+          ctx.stroke();
+        }
+
+        ctx.globalAlpha = 0.26 * (1 - progress * 0.4);
+        ctx.strokeStyle = "#a981ff";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, 29 + Math.sin(time * 0.035) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       function update(dt, time) {
         if (!running) return;
         updatePlayer(dt);
+        updateJammer(dt, time);
         waveTimer += dt;
         spawnTimer += dt;
         const interval = Math.max(520, 1250 - wave * 85);
@@ -1101,7 +1313,7 @@
 
         for (let i = enemies.length - 1; i >= 0; i--) {
           const enemy = enemies[i];
-          enemy.distance += enemy.speed * dt / 1000;
+          if (enemy.jammedUntil <= time) enemy.distance += enemy.speed * dt / 1000;
           if (enemy.distance >= pathLength()) {
             enemies.splice(i, 1);
             integrity -= enemy.strong ? 18 : 10;
@@ -1186,6 +1398,7 @@
         }
         ctx.restore();
         drawPlayer(time);
+        drawJammerPulse(time);
       }
 
       function loop(time) {
@@ -1198,8 +1411,10 @@
 
       function endGame() {
         running = false;
+        jammerPulse = null;
         integrity = 0;
         updateHUD();
+        updateJammerHUD(lastTime);
         waveName.textContent = "CORE BREACH";
         startButton.textContent = "REINITIALIZE DEFENSE";
         overlay.querySelector("h1").textContent = "CORE OFFLINE";
@@ -1210,14 +1425,18 @@
       function resetGame() {
         enemies = []; towers = []; shots = []; particles = []; ripples = [];
         credits = 280; score = 0; integrity = 100; wave = 1;
+        jammerEnergy = JAMMER.maxEnergy;
+        jammerReadyAt = 0;
+        jammerPulse = null;
         player.x = width * 0.1; player.y = height * 0.86;
         player.vx = 0; player.vy = 0; player.angle = 0; player.impact = 0;
         heldKeys.clear();
         spawnTimer = 0; waveTimer = 0; running = true;
         waveName.textContent = "WAVE 01 ACTIVE";
         overlay.querySelector("h1").textContent = "SIGNAL DEFENSE";
-        overlay.querySelector("p").innerHTML = "Protect the core node. Deploy defense modules<br>and stop hostile signals before they breach.";
+        overlay.querySelector("p").innerHTML = "Pilot with WASD / arrows. Deploy defense modules.<br>Tap Space to block hostile signals.";
         updateHUD();
+        updateJammerHUD(lastTime);
       }
 
       document.querySelectorAll(".defense").forEach(button => {
@@ -1229,6 +1448,7 @@
       });
 
       canvas.addEventListener("pointerdown", event => placeTower(event.clientX, event.clientY));
+      jammerButton.addEventListener("click", () => activateJammer(lastTime));
       startButton.addEventListener("click", () => {
         resetGame();
         overlay.classList.add("hidden");
@@ -1236,6 +1456,10 @@
       window.addEventListener("resize", resize);
       window.addEventListener("keydown", event => {
         const key = event.key.toLowerCase();
+        if (event.code === "Space") {
+          event.preventDefault();
+          if (!event.repeat) activateJammer(lastTime);
+        }
         if (["w", "a", "s", "d", "arrowup", "arrowleft", "arrowdown", "arrowright"].includes(key)) {
           event.preventDefault();
           heldKeys.add(key);
@@ -1246,6 +1470,7 @@
         if (event.key === "Escape") {
           running = false;
           heldKeys.clear();
+          updateJammerHUD(lastTime);
           overlay.classList.remove("hidden");
         }
       });
@@ -1254,6 +1479,7 @@
 
       resize();
       updateHUD();
+      updateJammerHUD(0);
       waveName.textContent = "AWAITING CONTACT";
       requestAnimationFrame(loop);
     })();
