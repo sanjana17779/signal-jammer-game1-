@@ -629,17 +629,20 @@
         interfaceDrone: {
           name: "INTERFACE DRONE", color: "#ff456c", hp: 46, speed: 32, radius: 8,
           coreDamage: 12, contactDamage: 12, projectileDamage: 8, attackRange: 165,
-          attackCooldown: 2400, projectileSpeed: 215, score: 110, credits: 12
+          attackCooldown: 2400, projectileSpeed: 215, projectileTarget: "player",
+          weave: 14, score: 110, credits: 12
         },
         corruptedWave: {
           name: "CORRUPTED WAVE", color: "#bd68ff", hp: 76, speed: 23, radius: 13,
           coreDamage: 22, contactDamage: 18, projectileDamage: 12, attackRange: 145,
-          attackCooldown: 3000, projectileSpeed: 175, weave: 21, score: 180, credits: 20
+          attackCooldown: 3000, projectileSpeed: 175, projectileTarget: "tower",
+          weave: 21, score: 180, credits: 20
         },
         digitalParticle: {
           name: "HOSTILE PARTICLE", color: "#ffc05c", hp: 27, speed: 48, radius: 6,
           coreDamage: 7, contactDamage: 7, projectileDamage: 4, attackRange: 125,
-          attackCooldown: 3300, projectileSpeed: 270, weave: 9, score: 75, credits: 8
+          attackCooldown: 3300, projectileSpeed: 270, projectileTarget: "player",
+          weave: 16, score: 75, credits: 8
         }
       };
 
@@ -735,8 +738,28 @@
       function getEnemyPoint(enemy, time) {
         const point = getPathPoint(enemy.distance);
         const type = ENEMY_TYPES[enemy.type];
-        if (type.weave) {
-          const offset = Math.sin(time * (enemy.type === "digitalParticle" ? 0.012 : 0.003) + enemy.phase) * type.weave;
+        const progress = Math.min(1, enemy.distance / pathLength());
+        const edgeFade = Math.max(0, Math.min(1, progress / 0.12, (1 - progress) / 0.12));
+        let offset = 0;
+
+        if (enemy.pattern === "zigzag") {
+          offset = Math.asin(Math.sin(enemy.distance * 0.055 + enemy.phase)) * (2 / Math.PI) * type.weave;
+        } else if (enemy.pattern === "curved") {
+          offset = Math.sin(enemy.distance * 0.012 + enemy.phase) * type.weave;
+        } else if (enemy.pattern === "erratic") {
+          if (time >= enemy.nextEvasiveAt) {
+            enemy.previousOffset = enemy.evasiveOffset;
+            enemy.evasiveOffset = (Math.random() * 2 - 1) * type.weave;
+            enemy.offsetChangedAt = time;
+            enemy.nextEvasiveAt = time + 260 + Math.random() * 440;
+          }
+          const blend = Math.min(1, (time - enemy.offsetChangedAt) / 150);
+          offset = enemy.previousOffset + (enemy.evasiveOffset - enemy.previousOffset) * blend;
+          offset += Math.sin(time * 0.009 + enemy.phase) * type.weave * 0.16;
+        }
+
+        if (offset) {
+          offset *= edgeFade;
           point.x += Math.cos(point.angle + Math.PI / 2) * offset;
           point.y += Math.sin(point.angle + Math.PI / 2) * offset;
         }
@@ -773,7 +796,8 @@
           integrity < 70 ? "SIGNAL DEGRADED" : "UPLINK STABLE";
         objectiveStatusEl.textContent = status;
         networkStatusEl.textContent = integrity <= 25 ? "CRITICAL" : integrity < 70 ? "DEGRADED" : "UPLINK STABLE";
-        objectiveStatusEl.style.color = objectiveFeedbackUntil > time && objectiveFeedback.indexOf("BREACH") >= 0 ? "var(--red)" :
+        objectiveStatusEl.style.color = objectiveFeedbackUntil > time &&
+          (objectiveFeedback.indexOf("BREACH") >= 0 || objectiveFeedback.indexOf("ATTACK") >= 0) ? "var(--red)" :
           integrity <= 25 ? "var(--red)" : integrity < 70 ? "var(--amber)" : "var(--cyan)";
       }
 
@@ -815,6 +839,7 @@
       }
 
       function recoverIntegrity(amount, time) {
+        if (!running || integrity <= 0) return 0;
         const recovered = Math.min(amount, 100 - integrity);
         if (recovered <= 0) return 0;
         integrity += recovered;
@@ -824,6 +849,20 @@
         ripples.push({ x: core.x, y: core.y, radius: 12, life: 1.15, color: "#53f5ff" });
         updateHUD();
         return recovered;
+      }
+
+      function damageUplink(amount, sourceType, time, breached) {
+        if (!running) return;
+        const source = ENEMY_TYPES[sourceType];
+        integrity = Math.max(0, integrity - amount);
+        core.damageFlash = 1;
+        core.damageColor = source.color;
+        objectiveFeedback = "UPLINK " + (breached ? "BREACH" : "ATTACK") + " -" + amount + "%";
+        objectiveFeedbackUntil = time + 1800;
+        ripples.push({ x: core.x, y: core.y, radius: 16, life: 1, color: source.color });
+        showMessage(source.name + " // UPLINK " + (breached ? "BREACH" : "ATTACK") + " -" + amount + "%");
+        updateHUD();
+        if (integrity <= 0) endGame();
       }
 
       function updateJammerHUD(time) {
@@ -912,17 +951,37 @@
         const roll = Math.random();
         const type = roll < 0.48 ? "interfaceDrone" : roll < 0.76 ? "corruptedWave" : "digitalParticle";
         const config = ENEMY_TYPES[type];
-        const hp = config.hp + wave * 4;
+        const patternRoll = Math.random();
+        const pattern = type === "interfaceDrone" ?
+          (patternRoll < 0.72 ? "straight" : "erratic") :
+          type === "corruptedWave" ?
+            (patternRoll < 0.68 ? "curved" : "erratic") :
+            (patternRoll < 0.7 ? "zigzag" : "erratic");
+        const waveLevel = wave - 1;
+        const powerScale = 1 + Math.min(waveLevel, 10) * 0.12;
         enemies.push({
           type,
+          pattern,
           distance: 0,
-          hp,
-          maxHp: hp,
-          speed: config.speed + Math.min(wave * 0.8, 10),
+          hp: Math.round(config.hp * (1 + waveLevel * 0.13)),
+          maxHp: Math.round(config.hp * (1 + waveLevel * 0.13)),
+          speed: config.speed + Math.min(waveLevel * 1.5, 18),
           radius: config.radius,
-          contactDamage: config.contactDamage,
+          coreDamage: Math.round(config.coreDamage * powerScale),
+          contactDamage: Math.round(config.contactDamage * powerScale),
+          projectileDamage: Math.round(config.projectileDamage * powerScale),
+          attackRange: config.attackRange,
+          attackCooldown: Math.max(850, config.attackCooldown - waveLevel * 120),
+          projectileSpeed: config.projectileSpeed * (1 + Math.min(waveLevel * 0.025, 0.3)),
+          projectileTarget: config.projectileTarget,
+          scoreReward: config.score + waveLevel * 12,
+          creditReward: config.credits + Math.floor(waveLevel / 2) * 2,
           nextAttackAt: 0,
           phase: Math.random() * Math.PI * 2,
+          nextEvasiveAt: 0,
+          offsetChangedAt: 0,
+          previousOffset: 0,
+          evasiveOffset: 0,
           jammedUntil: 0,
           pulse: Math.random() * 6
         });
@@ -1468,26 +1527,29 @@
       function updateHostileCombat(dt, time) {
         const seconds = dt / 1000;
         for (const enemy of enemies) {
-          const type = ENEMY_TYPES[enemy.type];
-          if (!type.projectileDamage || enemy.jammedUntil > time || player.hull <= 0 || time < enemy.nextAttackAt) continue;
+          if (!enemy.projectileDamage || enemy.jammedUntil > time || time < enemy.nextAttackAt) continue;
           const point = getEnemyPoint(enemy, time);
-          const dx = player.x - point.x;
-          const dy = player.y - point.y;
+          const targetTower = enemy.projectileTarget === "tower";
+          const targetX = targetTower ? core.x : player.x;
+          const targetY = targetTower ? core.y : player.y;
+          const dx = targetX - point.x;
+          const dy = targetY - point.y;
           const distance = Math.hypot(dx, dy);
-          if (distance > type.attackRange || distance === 0) continue;
+          if (distance > enemy.attackRange || distance === 0) continue;
 
           hostileShots.push({
             x: point.x,
             y: point.y,
-            vx: dx / distance * type.projectileSpeed,
-            vy: dy / distance * type.projectileSpeed,
-            damage: type.projectileDamage,
-            color: type.color,
+            vx: dx / distance * enemy.projectileSpeed,
+            vy: dy / distance * enemy.projectileSpeed,
+            damage: enemy.projectileDamage,
+            color: ENEMY_TYPES[enemy.type].color,
             sourceType: enemy.type,
+            targetType: targetTower ? "tower" : "player",
             radius: enemy.type === "corruptedWave" ? 6 : enemy.type === "digitalParticle" ? 2.5 : 3.5,
             life: 2.6
           });
-          enemy.nextAttackAt = time + type.attackCooldown;
+          enemy.nextAttackAt = time + enemy.attackCooldown;
         }
 
         for (let i = hostileShots.length - 1; i >= 0; i--) {
@@ -1495,10 +1557,16 @@
           shot.x += shot.vx * seconds;
           shot.y += shot.vy * seconds;
           shot.life -= seconds;
-          if (Math.hypot(shot.x - player.x, shot.y - player.y) <= player.radius + shot.radius) {
-            damagePlayer(shot.damage, time);
+          const targetTower = shot.targetType === "tower";
+          const targetX = targetTower ? core.x : player.x;
+          const targetY = targetTower ? core.y : player.y;
+          const targetRadius = targetTower ? core.r : player.radius;
+          if (Math.hypot(shot.x - targetX, shot.y - targetY) <= targetRadius + shot.radius) {
+            if (targetTower) damageUplink(shot.damage, shot.sourceType, time, false);
+            else damagePlayer(shot.damage, time);
             ripples.push({ x: shot.x, y: shot.y, radius: 5, life: 0.75, color: shot.color });
             hostileShots.splice(i, 1);
+            if (!running) return;
           } else if (shot.life <= 0 || shot.x < -20 || shot.x > width + 20 || shot.y < -20 || shot.y > height + 20) {
             hostileShots.splice(i, 1);
           }
@@ -1643,7 +1711,7 @@
         core.recoveryFlash = Math.max(0, core.recoveryFlash - dt * 0.0012);
         waveTimer += dt;
         spawnTimer += dt;
-        const interval = Math.max(520, 1250 - wave * 85);
+        const interval = Math.max(420, 1165 - (wave - 1) * 85);
         if (spawnTimer >= interval && waveTimer < 14500) {
           spawnTimer = 0;
           spawnEnemy();
@@ -1664,33 +1732,29 @@
         for (let i = enemies.length - 1; i >= 0; i--) {
           const enemy = enemies[i];
           if (enemy.jammedUntil <= time) enemy.distance += enemy.speed * dt / 1000;
-          if (enemy.distance >= pathLength()) {
+          const point = getEnemyPoint(enemy, time);
+          const towerContact = Math.hypot(point.x - core.x, point.y - core.y) <= core.r + enemy.radius;
+          if (enemy.distance >= pathLength() || towerContact) {
             enemies.splice(i, 1);
-            const damage = ENEMY_TYPES[enemy.type].coreDamage;
-            integrity = Math.max(0, integrity - damage);
-            core.damageFlash = 1;
-            objectiveFeedback = "SIGNAL BREACH -" + damage + "%";
-            objectiveFeedbackUntil = time + 1800;
-            core.damageColor = ENEMY_TYPES[enemy.type].color;
-            ripples.push({ x: core.x, y: core.y, radius: 16, life: 1, color: core.damageColor });
-            showMessage("UPLINK BREACH // " + ENEMY_TYPES[enemy.type].name + " -" + damage + "%");
-            updateHUD();
-            if (integrity <= 0) endGame();
+            damageUplink(enemy.coreDamage, enemy.type, time, true);
+            if (!running) break;
           }
         }
+        if (!running) return;
 
         updateHostileCombat(dt, time);
+        if (!running) return;
 
         for (const tower of towers) {
           const type = TYPES[tower.type];
           if (time - tower.lastShot < type.cooldown) continue;
-          let target = null, targetDistance = Infinity;
+          let target = null, targetProgress = -Infinity;
           for (const enemy of enemies) {
             const p = getEnemyPoint(enemy, time);
             const d = Math.hypot(p.x - tower.x, p.y - tower.y);
-            if (d <= type.range && enemy.distance < targetDistance) {
+            if (d <= type.range && enemy.distance > targetProgress) {
               target = enemy;
-              targetDistance = enemy.distance;
+              targetProgress = enemy.distance;
             }
           }
           if (target) {
@@ -1701,8 +1765,8 @@
             target.hp -= type.damage;
             if (target.hp <= 0) {
               const reward = ENEMY_TYPES[target.type];
-              score += reward.score;
-              credits += reward.credits;
+              score += target.scoreReward;
+              credits += target.creditReward;
               hostilesNeutralized++;
               recoverIntegrity(2, time);
               recoverPlayerHull(6);
