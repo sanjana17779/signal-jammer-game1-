@@ -2316,7 +2316,8 @@
       let powerUpToastTimer = 0, lastShieldDeflectNotice = -Infinity;
       let lastTime = 0, messageTimer = 0;
       let objectiveFeedback = "", objectiveFeedbackUntil = 0;
-      let core, path;
+      let core, path, altPath = [];
+      let corruptedNodes = [], movingBarriers = [], hazardZones = [];
       let player = null;
       const heldKeys = new Set();
       let jammerEnergy = JAMMER.maxEnergy;
@@ -2388,6 +2389,14 @@
           { x: width * 0.73, y: height * 0.34 },
           { x: core.x, y: core.y }
         ];
+        altPath = [
+          { x: -20, y: height * 0.84 },
+          { x: width * 0.3, y: height * 0.84 },
+          { x: width * 0.3, y: height * 0.44 },
+          { x: width * 0.62, y: height * 0.8 },
+          { x: width * 0.8, y: height * 0.64 },
+          { x: core.x, y: core.y }
+        ];
         trainingWaypoint = {
           x: Math.max(66, Math.min(width - 66, width * 0.27)),
           y: Math.max(96, Math.min(height - 76, height * 0.58)),
@@ -2404,10 +2413,211 @@
         return Math.hypot(b.x - a.x, b.y - a.y);
       }
 
-      function getPathPoint(distance) {
+      function initLevel2Arena() {
+        corruptedNodes = [
+          { x: width * 0.28, y: height * 0.26, r: 16, purgedUntil: 0, phase: 0.4 },
+          { x: width * 0.56, y: height * 0.68, r: 16, purgedUntil: 0, phase: 2.1 },
+          { x: width * 0.82, y: height * 0.44, r: 16, purgedUntil: 0, phase: 3.9 }
+        ];
+        movingBarriers = [
+          { x: width * 0.38, y: height * 0.26, w: 86, h: 8, axis: "y", min: height * 0.2, max: height * 0.66, speed: 68, dir: 1 },
+          { x: width * 0.7, y: height * 0.62, w: 8, h: 82, axis: "x", min: width * 0.52, max: width * 0.86, speed: 62, dir: -1 }
+        ];
+        hazardZones = [
+          { x: width * 0.34, y: height * 0.58, r: 44, phase: 0.8, lastTickAt: 0 },
+          { x: width * 0.72, y: height * 0.28, r: 40, phase: 2.6, lastTickAt: 0 }
+        ];
+      }
+
+      function updateLevel2(dt, time) {
+        if (gameMode !== "level2" || !running) return;
+        const seconds = dt / 1000;
+
+        // Moving laser barriers
+        for (const b of movingBarriers) {
+          if (b.axis === "y") {
+            b.y += b.speed * b.dir * seconds;
+            if (b.y < b.min) { b.y = b.min; b.dir = 1; }
+            if (b.y > b.max) { b.y = b.max; b.dir = -1; }
+          } else {
+            b.x += b.speed * b.dir * seconds;
+            if (b.x < b.min) { b.x = b.min; b.dir = 1; }
+            if (b.x > b.max) { b.x = b.max; b.dir = -1; }
+          }
+          // Barrier collision with player
+          const cx = Math.max(b.x - b.w / 2, Math.min(player.x, b.x + b.w / 2));
+          const cy = Math.max(b.y - b.h / 2, Math.min(player.y, b.y + b.h / 2));
+          if (Math.hypot(player.x - cx, player.y - cy) <= player.radius + 3) {
+            if (isPowerUpActive("shield") || time < player.dashUntil) {
+              deflectWithShield(cx, cy, time, "#ff5599", true);
+            } else {
+              damagePlayer(9, time);
+            }
+          }
+        }
+
+        // Corrupted network nodes (purge by dashing through or jamming)
+        for (const node of corruptedNodes) {
+          const active = time >= node.purgedUntil;
+          if (!active) continue;
+          const distPlayer = Math.hypot(player.x - node.x, player.y - node.y);
+          const hitByDash = time < player.dashUntil && distPlayer <= DASH.shieldRadius + node.r;
+          const hitByJam = jammerPulse && Math.hypot(jammerPulse.x - node.x, jammerPulse.y - node.y) <= jammerPulse.radius + node.r;
+          if (hitByDash || hitByJam) {
+            node.purgedUntil = time + 12000;
+            score += 90 * getScoreMultiplier();
+            credits += 20;
+            ripples.push({ x: node.x, y: node.y, radius: 10, life: 1.1, color: "#3dffcc" });
+            emitParticles(node.x, node.y, 16, "#bd83ff", 120, 0.7);
+            addFloatingText(node.x, node.y - 18, "NODE PURGED +90", "#3dffcc", 0.95);
+            AudioEngine.playPowerUp("energy");
+            updateHUD();
+          }
+        }
+
+        // Dangerous enemy hazard zones
+        for (const hz of hazardZones) {
+          const dist = Math.hypot(player.x - hz.x, player.y - hz.y);
+          if (dist < hz.r + player.radius * 0.5 && time - hz.lastTickAt > 950) {
+            hz.lastTickAt = time;
+            if (isPowerUpActive("shield") || time < player.dashUntil) {
+              deflectWithShield(player.x, player.y, time, "#ff456c", true);
+            } else {
+              damagePlayer(6, time);
+            }
+          }
+        }
+      }
+
+      function drawLevel2Environment(time) {
+        if (gameMode !== "level2") return;
+        ctx.save();
+
+        // Upgraded crimson-violet cyber atmosphere wash
+        const bgGrad = ctx.createRadialGradient(core.x, core.y, 40, core.x, core.y, Math.max(width, height) * 0.75);
+        bgGrad.addColorStop(0, "rgba(189, 83, 255, 0.08)");
+        bgGrad.addColorStop(0.55, "rgba(255, 69, 108, 0.05)");
+        bgGrad.addColorStop(1, "rgba(10, 4, 24, 0.22)");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Secondary communication path (crimson-magenta flank lane)
+        if (altPath.length > 1) {
+          ctx.save();
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = "#ff4588";
+          ctx.strokeStyle = "rgba(255, 69, 136, 0.34)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          ctx.moveTo(altPath[0].x, altPath[0].y);
+          for (let i = 1; i < altPath.length; i++) ctx.lineTo(altPath[i].x, altPath[i].y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const altLen = pathLength("alt");
+          for (let p = 0; p < 3; p++) {
+            const pt = getPathPoint((time * 0.055 + p * altLen / 3) % altLen, "alt");
+            ctx.fillStyle = "#ff7aa8";
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Dangerous enemy hazard zones
+        for (const hz of hazardZones) {
+          const pulse = 1 + Math.sin(time * 0.0045 + hz.phase) * 0.06;
+          const r = hz.r * pulse;
+          ctx.save();
+          ctx.translate(hz.x, hz.y);
+          const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, r);
+          grad.addColorStop(0, "rgba(255, 69, 108, 0.22)");
+          grad.addColorStop(0.75, "rgba(255, 69, 108, 0.08)");
+          grad.addColorStop(1, "rgba(255, 69, 108, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = "rgba(255, 69, 108, 0.62)";
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([5, 5]);
+          ctx.rotate(time * 0.0012);
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.rotate(-time * 0.0012);
+          ctx.fillStyle = "rgba(255, 130, 155, 0.85)";
+          ctx.font = "bold 7px Courier New";
+          ctx.textAlign = "center";
+          ctx.fillText("HAZARD ZONE", 0, r + 11);
+          ctx.restore();
+        }
+
+        // Corrupted network nodes + interference arcs to uplink
+        for (const node of corruptedNodes) {
+          const active = time >= node.purgedUntil;
+          ctx.save();
+          if (active) {
+            ctx.strokeStyle = "rgba(189, 104, 255, 0.32)";
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([3, 6]);
+            ctx.beginPath();
+            ctx.moveTo(node.x, node.y);
+            ctx.lineTo(core.x, core.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          ctx.translate(node.x, node.y);
+          ctx.rotate(time * (active ? 0.003 : 0.0006) + node.phase);
+          ctx.strokeStyle = active ? "#c86dff" : "#3dffcc";
+          ctx.fillStyle = active ? "rgba(68, 16, 98, 0.88)" : "rgba(12, 42, 48, 0.72)";
+          ctx.shadowBlur = active ? 18 : 10;
+          ctx.shadowColor = active ? "#c86dff" : "#3dffcc";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = i * Math.PI / 3;
+            const px = Math.cos(a) * node.r;
+            const py = Math.sin(a) * node.r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.rotate(-time * (active ? 0.003 : 0.0006) - node.phase);
+          ctx.fillStyle = active ? "#f0d0ff" : "#3dffcc";
+          ctx.font = "bold 6px Courier New";
+          ctx.textAlign = "center";
+          ctx.fillText(active ? "CORRUPT NODE" : "PURGED", 0, node.r + 10);
+          ctx.restore();
+        }
+
+        // Moving laser barriers
+        for (const b of movingBarriers) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.fillStyle = "#ff3e7f";
+          ctx.shadowBlur = 18;
+          ctx.shadowColor = "#ff3e7f";
+          ctx.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+          ctx.fillStyle = "#ffe6f0";
+          ctx.fillRect(b.x - b.w / 2 + 2, b.y - b.h / 2 + 2, Math.max(2, b.w - 4), Math.max(2, b.h - 4));
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      function getPathPoint(distance, route) {
+        const activePath = route === "alt" && altPath.length > 1 ? altPath : path;
         let remaining = distance;
-        for (let i = 0; i < path.length - 1; i++) {
-          const a = path[i], b = path[i + 1];
+        for (let i = 0; i < activePath.length - 1; i++) {
+          const a = activePath[i], b = activePath[i + 1];
           const len = segmentLength(a, b);
           if (remaining <= len) {
             const t = len ? remaining / len : 0;
@@ -2418,16 +2628,18 @@
         return { x: core.x, y: core.y, angle: 0 };
       }
 
-      function pathLength() {
+      function pathLength(route) {
+        const activePath = route === "alt" && altPath.length > 1 ? altPath : path;
         let total = 0;
-        for (let i = 0; i < path.length - 1; i++) total += segmentLength(path[i], path[i + 1]);
+        for (let i = 0; i < activePath.length - 1; i++) total += segmentLength(activePath[i], activePath[i + 1]);
         return total;
       }
 
       function getEnemyPoint(enemy, time) {
-        const point = getPathPoint(enemy.distance);
+        const route = enemy.route || "main";
+        const point = getPathPoint(enemy.distance, route);
         const type = ENEMY_TYPES[enemy.type];
-        const progress = Math.min(1, enemy.distance / pathLength());
+        const progress = Math.min(1, enemy.distance / pathLength(route));
         const edgeFade = Math.max(0, Math.min(1, progress / 0.12, (1 - progress) / 0.12));
         let offset = 0;
 
@@ -3275,6 +3487,7 @@
         const enemy = {
           type,
           pattern,
+          route: gameMode === "level2" && Math.random() < 0.45 ? "alt" : "main",
           distance: opts.startDistance || 0,
           hp: hpValue,
           maxHp: hpValue,
@@ -4954,6 +5167,7 @@
         updatePlayer(dt, time);
         updateJammer(dt, time);
         updatePowerUps(dt, time);
+        updateLevel2(dt, time);
         core.damageFlash = Math.max(0, core.damageFlash - dt * 0.0014);
         core.recoveryFlash = Math.max(0, core.recoveryFlash - dt * 0.0012);
         if (gameMode === "training") {
@@ -4984,6 +5198,7 @@
 
         for (let i = enemies.length - 1; i >= 0; i--) {
           const enemy = enemies[i];
+          const route = enemy.route || "main";
           if (enemy.jammedUntil <= time) enemy.distance += enemy.speed * dt / 1000;
           const point = getEnemyPoint(enemy, time);
           if (time >= enemy.nextTrailAt) {
@@ -4992,7 +5207,7 @@
             if (enemy.trail.length > 12) enemy.trail.shift();
           }
           const towerContact = Math.hypot(point.x - core.x, point.y - core.y) <= core.r + enemy.radius;
-          if (enemy.distance >= pathLength() || towerContact) {
+          if (enemy.distance >= pathLength(route) || towerContact) {
             enemies.splice(i, 1);
             damageUplink(enemy.coreDamage, enemy.type, time, true);
             if (!running) break;
@@ -5051,6 +5266,7 @@
           Math.cos(time * 0.17) * shakeOffset * 0.7
         );
         drawGridDetails(time);
+        drawLevel2Environment(time);
         drawAmbient(time);
         drawCore(time);
         for (const tower of towers) drawTower(tower, time);
@@ -5217,6 +5433,8 @@
         heldKeys.clear();
         spawnTimer = 0; waveTimer = 0; running = true;
         waveName.textContent = gameMode === "training" ? "LEVEL 01 // TRAINING" : gameMode === "level2" ? "LEVEL 02 // ASSAULT" : "WAVE 01 ACTIVE";
+        if (gameMode === "level2") initLevel2Arena();
+        else { corruptedNodes = []; movingBarriers = []; hazardZones = []; }
         overlay.classList.remove("victory");
         overlayStatsEl.classList.remove("visible");
         overlayEyebrowEl.textContent = "OPERATION G0465";
