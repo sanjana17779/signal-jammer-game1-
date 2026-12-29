@@ -1689,7 +1689,9 @@
             bestScoreL2: Number(p.bestScoreL2) || 0,
             bestTimeL1: Number(p.bestTimeL1) || 0,
             bestIntegrityL1: Number(p.bestIntegrityL1) || 0,
-            totalBlocked: Number(p.totalBlocked) || 0
+            totalBlocked: Number(p.totalBlocked) || 0,
+            highScore: Number(p.highScore) || 0,
+            achievements: p.achievements && typeof p.achievements === "object" ? p.achievements : {}
           };
         } catch (err) {
           return Object.assign({}, DEFAULT_PROGRESS);
@@ -1704,8 +1706,43 @@
           // Ignore storage restrictions
         }
       }
-      const gameProgress = loadProgress();
+      let gameProgress = loadProgress();
       let powerUpsCollected = 0;
+      let comboCount = 0, comboTimer = 0, comboMultiplier = 1;
+      const ACHIEVEMENTS = {
+        signalGuardian: { title: "SIGNAL GUARDIAN", desc: "BLOCK 10 HOSTILE SIGNALS" },
+        perfectDefense: { title: "PERFECT DEFENSE", desc: "WIN WITH 100% COMM INTEGRITY" },
+        interferenceBreaker: { title: "INTERFERENCE BREAKER", desc: "REACH A 5X COMBO STREAK" },
+        cyberMaster: { title: "CYBER MASTER", desc: "SCORE 2,500+ POINTS" },
+        bossDefender: { title: "BOSS DEFENDER", desc: "DEFEAT OVERLORD NEXUS-09" }
+      };
+      if (!gameProgress.achievements) gameProgress.achievements = {};
+      if (!gameProgress.highScore) gameProgress.highScore = 0;
+
+      function unlockAchievement(key) {
+        if (!ACHIEVEMENTS[key] || gameProgress.achievements[key]) return;
+        gameProgress.achievements[key] = true;
+        saveProgress();
+        const a = ACHIEVEMENTS[key];
+        showPowerUpNotification("doubleScore", "🏆 " + a.title, a.desc, 2900);
+        AudioEngine.playWaveSecured();
+      }
+
+      function registerComboKill(point) {
+        comboCount++;
+        comboTimer = 4200;
+        comboMultiplier = comboCount >= 10 ? 4 : comboCount >= 6 ? 3 : comboCount >= 3 ? 2 : 1;
+        if (comboCount >= 5) unlockAchievement("interferenceBreaker");
+        if (comboCount >= 3 && point) {
+          addFloatingText(point.x, point.y - 24, comboCount + " HIT // " + comboMultiplier + "X", "#ffd15c", 0.96);
+        }
+        if (score >= 2500) unlockAchievement("cyberMaster");
+        if (hostilesNeutralized >= 10) unlockAchievement("signalGuardian");
+        if (score > gameProgress.highScore) {
+          gameProgress.highScore = score;
+          saveProgress();
+        }
+      }
 
       function computePerformanceRating() {
         const comm = Math.max(0, Math.round(integrity));
@@ -2499,10 +2536,15 @@
           if (gameMode === "level2") {
             gameProgress.bestScoreL2 = Math.max(gameProgress.bestScoreL2, score);
             gameProgress.totalBlocked += hostilesNeutralized;
+            if (score > gameProgress.highScore) gameProgress.highScore = score;
             saveProgress();
+            unlockAchievement("bossDefender");
+            if (Math.round(integrity) >= 100) unlockAchievement("perfectDefense");
             completeTrainingVictory(time);
             overlayEyebrowEl.textContent = "LEVEL 02 COMPLETE // BOSS DEFEATED";
             overlayTitleEl.textContent = "BATTLEFIELD CLEARED";
+          } else {
+            unlockAchievement("bossDefender");
           }
           return true;
         }
@@ -3298,7 +3340,11 @@
         gameProgress.bestIntegrityL1 = Math.max(gameProgress.bestIntegrityL1, Math.round(integrity));
         gameProgress.bestTimeL1 = gameProgress.bestTimeL1 === 0 ? Math.round(missionElapsed) : Math.min(gameProgress.bestTimeL1, Math.round(missionElapsed));
         gameProgress.totalBlocked += hostilesNeutralized;
+        if (score > gameProgress.highScore) gameProgress.highScore = score;
         saveProgress();
+        unlockAchievement("signalGuardian");
+        if (Math.round(integrity) >= 100) unlockAchievement("perfectDefense");
+        if (score >= 2500) unlockAchievement("cyberMaster");
         updateLevelUnlockUI();
 
         ripples.push({ x: core.x, y: core.y, radius: 18, life: 1.6, color: "#3dffcc" });
@@ -4565,11 +4611,12 @@
         enemy.hp -= amount;
         if (enemy.hp > 0) return false;
 
-        const multiplier = getScoreMultiplier();
+        const multiplier = getScoreMultiplier() * comboMultiplier;
         const gainedScore = enemy.scoreReward * multiplier;
         score += gainedScore;
         credits += enemy.creditReward;
         hostilesNeutralized++;
+        registerComboKill(point);
         if (gameMode === "training" && trainingStep === 4) {
           trainingNeutralized++;
           updateTrainingHUD(time);
@@ -5696,6 +5743,10 @@
         missionElapsed += dt;
         updatePlayer(dt, time);
         updateJammer(dt, time);
+        if (comboTimer > 0) {
+          comboTimer = Math.max(0, comboTimer - dt);
+          if (comboTimer === 0) { comboCount = 0; comboMultiplier = 1; }
+        }
         updatePowerUps(dt, time);
         updateLevel2(dt, time);
         updateBoss(dt, time);
@@ -5963,6 +6014,7 @@
         credits = gameMode === "training" ? 340 : gameMode === "level2" ? 320 : 280;
         score = 0; integrity = 100; wave = gameMode === "level2" ? 2 : 1; hostilesNeutralized = 0; missionElapsed = 0;
         powerUpsCollected = 0;
+        comboCount = 0; comboTimer = 0; comboMultiplier = 1;
         objectiveFeedback = ""; objectiveFeedbackUntil = 0;
         jammerEnergy = JAMMER.maxEnergy;
         jammerReadyAt = 0;
