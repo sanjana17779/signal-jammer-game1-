@@ -175,6 +175,36 @@
     #score {
       text-shadow: 0 0 10px rgba(83, 245, 255, 0.34);
       font-variant-numeric: tabular-nums;
+      transition: color 180ms ease, text-shadow 180ms ease;
+    }
+    .score-stat {
+      position: relative;
+    }
+    .score-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    #score-multiplier-badge {
+      display: none;
+      padding: 1px 4px;
+      border: 1px solid #ffe156;
+      background: rgba(255, 225, 86, 0.16);
+      color: #ffe156;
+      font-size: 7px;
+      letter-spacing: 0.8px;
+      line-height: 1.1;
+      text-shadow: 0 0 8px rgba(255, 225, 86, 0.7);
+      box-shadow: 0 0 8px rgba(255, 225, 86, 0.25);
+      animation: led-pulse 0.9s ease-in-out infinite;
+    }
+    .score-stat.double-score-active #score-multiplier-badge {
+      display: inline-block;
+    }
+    .score-stat.double-score-active #score {
+      color: #ffe97d;
+      text-shadow: 0 0 14px rgba(255, 225, 86, 0.75);
     }
 
     #left-panel {
@@ -307,7 +337,24 @@
       height: 100%;
       background: linear-gradient(90deg, #498dff, #53f5ff);
       box-shadow: 0 0 9px rgba(83, 245, 255, 0.45);
-      transition: width 120ms linear;
+      transition: width 120ms linear, background 180ms ease, box-shadow 180ms ease;
+    }
+    #jammer-panel.overcharged {
+      border-color: rgba(140, 255, 74, 0.62);
+      box-shadow: inset 0 0 18px rgba(140, 255, 74, 0.08), 0 0 16px rgba(140, 255, 74, 0.14);
+    }
+    #jammer-panel.overcharged #jammer-button {
+      border-color: rgba(140, 255, 74, 0.7);
+      background: linear-gradient(110deg, rgba(140, 255, 74, 0.15), rgba(83, 245, 255, 0.09));
+    }
+    #jammer-panel.overcharged #jammer-button strong,
+    #jammer-panel.overcharged #jammer-status {
+      color: #8cff4a;
+      text-shadow: 0 0 8px rgba(140, 255, 74, 0.55);
+    }
+    #jammer-panel.overcharged #jammer-energy-bar {
+      background: linear-gradient(90deg, #46d96e, #8cff4a);
+      box-shadow: 0 0 12px rgba(140, 255, 74, 0.72);
     }
 
     #integrity { margin-top: auto; padding: 10px 12px 11px; }
@@ -368,7 +415,140 @@
       height: 100%;
       background: linear-gradient(90deg, #a54bff, #53f5ff);
       box-shadow: 0 0 9px rgba(83, 245, 255, 0.42);
-      transition: width 180ms ease;
+      transition: width 180ms ease, background 180ms ease, box-shadow 180ms ease;
+    }
+    #player-hull-bar.shielded {
+      background: linear-gradient(90deg, #17c9a6, #3dffcc);
+      box-shadow: 0 0 12px rgba(61, 255, 204, 0.8);
+    }
+    #player-hull-text.shielded {
+      color: #3dffcc;
+      text-shadow: 0 0 8px rgba(61, 255, 204, 0.65);
+    }
+    #powerup-hud {
+      position: absolute;
+      z-index: 8;
+      top: 54px;
+      left: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+      max-width: 190px;
+    }
+    .powerup-timer {
+      --pu-color: #53f5ff;
+      position: relative;
+      min-width: 152px;
+      padding: 6px 9px 9px;
+      overflow: hidden;
+      border: 1px solid var(--pu-color);
+      background: linear-gradient(130deg, rgba(8, 14, 38, 0.92), rgba(22, 18, 52, 0.82));
+      box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.04), 0 0 14px color-mix(in srgb, var(--pu-color) 32%, transparent);
+      backdrop-filter: blur(7px);
+      animation: powerup-enter 200ms cubic-bezier(0.2, 0.85, 0.3, 1.15);
+    }
+    .powerup-timer.expiring {
+      animation: powerup-expire-blink 0.45s ease-in-out infinite alternate;
+    }
+    .powerup-timer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 7px;
+      letter-spacing: 1.2px;
+      color: var(--pu-color);
+      white-space: nowrap;
+    }
+    .powerup-timer-name {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .powerup-timer-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--pu-color);
+      box-shadow: 0 0 8px var(--pu-color);
+    }
+    .powerup-timer-time {
+      color: #f0f9ff;
+      font-size: 9px;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 0 8px var(--pu-color);
+    }
+    .powerup-timer-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .powerup-timer-fill {
+      height: 100%;
+      background: var(--pu-color);
+      box-shadow: 0 0 10px var(--pu-color);
+      transition: width 60ms linear;
+    }
+    @keyframes powerup-enter {
+      from { opacity: 0; transform: translateX(-14px) scale(0.95); }
+      to { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes powerup-expire-blink {
+      from { opacity: 0.55; }
+      to { opacity: 1; }
+    }
+    #powerup-toast {
+      --pu-color: #53f5ff;
+      position: absolute;
+      z-index: 14;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px) scale(0.96);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 14px;
+      border: 1px solid var(--pu-color);
+      background: rgba(7, 11, 34, 0.94);
+      box-shadow: 0 0 22px color-mix(in srgb, var(--pu-color) 36%, transparent), inset 0 0 16px color-mix(in srgb, var(--pu-color) 12%, transparent);
+      backdrop-filter: blur(8px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 200ms cubic-bezier(0.2, 0.85, 0.3, 1.15);
+      white-space: nowrap;
+    }
+    #powerup-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+    .powerup-toast-badge {
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--pu-color);
+      color: var(--pu-color);
+      font-size: 11px;
+      text-shadow: 0 0 8px var(--pu-color);
+      box-shadow: inset 0 0 10px color-mix(in srgb, var(--pu-color) 24%, transparent);
+    }
+    .powerup-toast-copy strong {
+      display: block;
+      color: var(--pu-color);
+      font-size: 9px;
+      letter-spacing: 1.8px;
+      text-shadow: 0 0 8px color-mix(in srgb, var(--pu-color) 50%, transparent);
+    }
+    .powerup-toast-copy small {
+      display: block;
+      margin-top: 2px;
+      color: #c7d4ff;
+      font-size: 7px;
+      letter-spacing: 1.2px;
     }
     #canvas-wrap > #combat-hud {
       position: absolute;
@@ -627,6 +807,14 @@
       #left-panel { left: 8px; width: 138px; }
       #canvas-wrap { left: 154px; right: 8px; }
       #canvas-wrap > #combat-hud { top: 54px; right: 7px; gap: 4px; }
+      #powerup-hud { top: 108px; left: 7px; max-width: 138px; gap: 4px; }
+      .powerup-timer { min-width: 118px; padding: 4px 6px 7px; }
+      .powerup-timer-head { font-size: 6px; letter-spacing: 0.7px; }
+      .powerup-timer-time { font-size: 8px; }
+      #powerup-toast { top: 52px; padding: 5px 10px; gap: 6px; max-width: calc(100% - 16px); }
+      .powerup-toast-badge { width: 18px; height: 18px; font-size: 9px; }
+      .powerup-toast-copy strong { font-size: 7px; letter-spacing: 1.1px; }
+      .powerup-toast-copy small { font-size: 6px; letter-spacing: 0.6px; }
       .telemetry-cell { min-width: 66px; padding: 6px 6px; }
       .telemetry-label { gap: 4px; font-size: 6px; letter-spacing: 0.7px; }
       .telemetry-value { font-size: 13px; }
@@ -645,7 +833,7 @@
       </div>
       <div class="status-center">NETWORK STATUS<b id="network-status">UPLINK STABLE</b></div>
       <div class="stats">
-        <div class="stat"><label>SCORE</label><value id="score">000000</value></div>
+        <div class="stat score-stat" id="score-stat"><div class="score-label-row"><label>SCORE</label><span id="score-multiplier-badge">2X</span></div><value id="score">000000</value></div>
         <div class="stat"><label>WAVE</label><value id="wave">01</value></div>
         <div class="stat"><label>CREDITS</label><value id="credits">280</value></div>
       </div>
@@ -676,7 +864,7 @@
         <div class="panel-title">SIGNAL JAMMER</div>
         <button id="jammer-button" type="button" aria-label="Activate signal jammer pulse with Space">
           <strong>◉ INTERFERENCE PULSE</strong>
-          <small>SPACE // ENERGY 38</small>
+          <small id="jammer-cost-label">SPACE // ENERGY 38</small>
         </button>
         <div class="jammer-readout"><span id="jammer-status">STANDBY</span><span id="jammer-energy-text">100%</span></div>
         <div class="jammer-track"><div id="jammer-energy-bar"></div></div>
@@ -693,6 +881,14 @@
 
     <section id="canvas-wrap">
       <canvas id="game"></canvas>
+      <div id="powerup-hud" aria-label="Active power-up timers"></div>
+      <div id="powerup-toast" role="status" aria-live="polite">
+        <span class="powerup-toast-badge" id="powerup-toast-badge">◆</span>
+        <span class="powerup-toast-copy">
+          <strong id="powerup-toast-title">POWER-UP ONLINE</strong>
+          <small id="powerup-toast-detail"></small>
+        </span>
+      </div>
       <div id="combat-hud" aria-label="Live mission telemetry">
         <div class="telemetry-cell">
           <span class="telemetry-label"><i class="telemetry-led"></i>MISSION TIME</span>
@@ -712,7 +908,7 @@
       <div class="start-card">
         <div class="eyebrow">OPERATION G0465</div>
         <h1>SIGNAL DEFENSE</h1>
-        <p>Protect the central uplink. Pilot with WASD / arrows.<br>Shift to dash-strike. Space blocks hostile signals.</p>
+        <p>Protect the central uplink. Pilot with WASD / arrows.<br>Shift to dash-strike. Space blocks hostile signals.<br>Collect glowing Shield, 2× Score &amp; Energy drops.</p>
         <button id="start-button">INITIALIZE DEFENSE</button>
       </div>
     </div>
@@ -726,6 +922,7 @@
       const overlay = document.getElementById("start-overlay");
       const startButton = document.getElementById("start-button");
       const scoreEl = document.getElementById("score");
+      const scoreStatEl = document.getElementById("score-stat");
       const waveEl = document.getElementById("wave");
       const creditsEl = document.getElementById("credits");
       const integrityBar = document.getElementById("integrity-bar");
@@ -738,7 +935,9 @@
       const waveName = document.getElementById("wave-name");
       const messageEl = document.getElementById("message");
       const speedEl = document.getElementById("drone-speed");
+      const jammerPanel = document.getElementById("jammer-panel");
       const jammerButton = document.getElementById("jammer-button");
+      const jammerCostLabel = document.getElementById("jammer-cost-label");
       const jammerStatus = document.getElementById("jammer-status");
       const jammerEnergyText = document.getElementById("jammer-energy-text");
       const jammerEnergyBar = document.getElementById("jammer-energy-bar");
@@ -746,6 +945,11 @@
       const missionTimeEl = document.getElementById("mission-time");
       const enemyCountEl = document.getElementById("enemy-count");
       const enemyCountCell = document.getElementById("enemy-count-cell");
+      const powerUpHudEl = document.getElementById("powerup-hud");
+      const powerUpToastEl = document.getElementById("powerup-toast");
+      const powerUpToastBadgeEl = document.getElementById("powerup-toast-badge");
+      const powerUpToastTitleEl = document.getElementById("powerup-toast-title");
+      const powerUpToastDetailEl = document.getElementById("powerup-toast-detail");
 
       const TYPES = {
         pulse: { cost: 60, range: 92, damage: 13, cooldown: 420, color: "#53f5ff" },
@@ -768,6 +972,53 @@
         damage: 34,
         shieldRadius: 38
       };
+      const POWER_UP_CONFIG = {
+        maxActiveOnField: 3,
+        firstSpawnDelay: 6200,
+        spawnMinDelay: 8800,
+        spawnMaxDelay: 13200,
+        fieldLifetime: 14000,
+        collectRadius: 15,
+        magnetRadius: 62,
+        shieldAuraRadius: 34
+      };
+      const POWER_UP_TYPES = {
+        shield: {
+          label: "SHIELD BOOST",
+          shortLabel: "SHIELD",
+          glyph: "🛡",
+          badge: "⛨",
+          color: "#3dffcc",
+          glow: "rgba(61, 255, 204, 0.55)",
+          duration: 8000,
+          hullRestore: 25,
+          integrityRestore: 8
+        },
+        doubleScore: {
+          label: "DOUBLE SCORE",
+          shortLabel: "2X SCORE",
+          glyph: "2X",
+          badge: "2X",
+          color: "#ffe156",
+          glow: "rgba(255, 225, 86, 0.55)",
+          duration: 10000,
+          multiplier: 2
+        },
+        energy: {
+          label: "ENERGY CHARGE",
+          shortLabel: "ENERGY",
+          glyph: "⚡",
+          badge: "⚡",
+          color: "#8cff4a",
+          glow: "rgba(140, 255, 74, 0.55)",
+          duration: 9000,
+          jammerCost: 22,
+          jammerCooldownFactor: 0.5,
+          rechargeMultiplier: 2.2,
+          dashCooldownFactor: 0.65
+        }
+      };
+      const POWER_UP_ORDER = ["shield", "doubleScore", "energy"];
       const ENEMY_TYPES = {
         interfaceDrone: {
           name: "INTERFACE DRONE", color: "#ff456c", hp: 46, speed: 32, radius: 8,
@@ -793,6 +1044,10 @@
       let running = false, selected = "pulse", credits = 280, score = 0;
       let integrity = 100, wave = 1, spawnTimer = 0, waveTimer = 0, hostilesNeutralized = 0, missionElapsed = 0;
       let enemies = [], towers = [], shots = [], hostileShots = [], particles = [], ripples = [], cinematicEffects = [], ambient = [];
+      let powerUps = [], floatingTexts = [];
+      let activePowerUps = { shield: 0, doubleScore: 0, energy: 0 };
+      let powerUpSpawnTimer = 0, nextPowerUpDelay = POWER_UP_CONFIG.firstSpawnDelay;
+      let powerUpToastTimer = 0, lastShieldDeflectNotice = -Infinity;
       let lastTime = 0, messageTimer = 0;
       let objectiveFeedback = "", objectiveFeedbackUntil = 0;
       let core, path;
@@ -841,6 +1096,10 @@
         } else {
           player.x = Math.max(player.radius + 8, Math.min(width - player.radius - 8, player.x));
           player.y = Math.max(player.radius + 8, Math.min(height - player.radius - 8, player.y));
+        }
+        for (const item of powerUps) {
+          item.x = Math.max(40, Math.min(width - 40, item.x));
+          item.y = Math.max(66, Math.min(height - 46, item.y));
         }
         ambient = Array.from({ length: Math.min(64, Math.max(28, Math.floor(width * height / 15000))) }, () => ({
           x: Math.random() * width,
@@ -927,6 +1186,290 @@
         messageTimer = setTimeout(() => messageEl.classList.remove("visible"), 1600);
       }
 
+      function isPowerUpActive(type) {
+        return (activePowerUps[type] || 0) > 0;
+      }
+
+      function getScoreMultiplier() {
+        return isPowerUpActive("doubleScore") ? POWER_UP_TYPES.doubleScore.multiplier : 1;
+      }
+
+      function getJammerCost() {
+        return isPowerUpActive("energy") ? POWER_UP_TYPES.energy.jammerCost : JAMMER.cost;
+      }
+
+      function getJammerCooldown() {
+        return isPowerUpActive("energy") ?
+          Math.round(JAMMER.cooldown * POWER_UP_TYPES.energy.jammerCooldownFactor) :
+          JAMMER.cooldown;
+      }
+
+      function getJammerRechargeRate() {
+        return isPowerUpActive("energy") ?
+          JAMMER.rechargePerSecond * POWER_UP_TYPES.energy.rechargeMultiplier :
+          JAMMER.rechargePerSecond;
+      }
+
+      function getDashCooldown() {
+        return isPowerUpActive("energy") ?
+          Math.round(DASH.cooldown * POWER_UP_TYPES.energy.dashCooldownFactor) :
+          DASH.cooldown;
+      }
+
+      function showPowerUpNotification(type, title, detail, durationMs) {
+        const config = POWER_UP_TYPES[type];
+        powerUpToastEl.style.setProperty("--pu-color", config.color);
+        powerUpToastBadgeEl.textContent = config.badge;
+        powerUpToastTitleEl.textContent = title;
+        powerUpToastDetailEl.textContent = detail;
+        powerUpToastEl.classList.add("visible");
+        clearTimeout(powerUpToastTimer);
+        powerUpToastTimer = setTimeout(() => powerUpToastEl.classList.remove("visible"), durationMs || 2400);
+      }
+
+      function addFloatingText(x, y, text, color, scale) {
+        floatingTexts.push({
+          x, y, text, color,
+          scale: scale || 1,
+          life: 1,
+          vy: -34
+        });
+      }
+
+      function findPowerUpSpawnPoint(preferredX, preferredY) {
+        const minX = 48;
+        const maxX = Math.max(minX + 10, width - 48);
+        const minY = 78;
+        const maxY = Math.max(minY + 10, height - 56);
+
+        if (typeof preferredX === "number" && typeof preferredY === "number") {
+          const x = Math.max(minX, Math.min(maxX, preferredX));
+          const y = Math.max(minY, Math.min(maxY, preferredY));
+          if (Math.hypot(x - core.x, y - core.y) > core.r + 34 &&
+              !powerUps.some(item => Math.hypot(item.x - x, item.y - y) < 38)) {
+            return { x, y };
+          }
+        }
+
+        for (let attempt = 0; attempt < 24; attempt++) {
+          const x = minX + Math.random() * (maxX - minX);
+          const y = minY + Math.random() * (maxY - minY);
+          if (Math.hypot(x - core.x, y - core.y) < core.r + 52) continue;
+          if (towers.some(t => Math.hypot(t.x - x, t.y - y) < 42)) continue;
+          if (powerUps.some(item => Math.hypot(item.x - x, item.y - y) < 64)) continue;
+          if (player && Math.hypot(player.x - x, player.y - y) < 76) continue;
+          return { x, y };
+        }
+        return { x: Math.max(minX, Math.min(maxX, width * 0.34)), y: Math.max(minY, Math.min(maxY, height * 0.45)) };
+      }
+
+      function spawnPowerUp(type, preferredX, preferredY, fromEnemy) {
+        if (!running || powerUps.length >= POWER_UP_CONFIG.maxActiveOnField) return null;
+        const chosenType = type || POWER_UP_ORDER[Math.floor(Math.random() * POWER_UP_ORDER.length)];
+        const config = POWER_UP_TYPES[chosenType];
+        const point = findPowerUpSpawnPoint(preferredX, preferredY);
+        const collectible = {
+          type: chosenType,
+          x: point.x,
+          y: point.y,
+          radius: POWER_UP_CONFIG.collectRadius,
+          life: POWER_UP_CONFIG.fieldLifetime,
+          maxLife: POWER_UP_CONFIG.fieldLifetime,
+          spawnedAt: lastTime,
+          phase: Math.random() * Math.PI * 2,
+          fromEnemy: Boolean(fromEnemy)
+        };
+        powerUps.push(collectible);
+        ripples.push({ x: point.x, y: point.y, radius: 6, life: 0.95, color: config.color });
+        emitParticles(point.x, point.y, 10, config.color, 85, 0.55);
+        addFloatingText(point.x, point.y - 20, config.shortLabel + " DROP", config.color, 0.92);
+        return collectible;
+      }
+
+      function deflectWithShield(x, y, time, sourceColor, showTag) {
+        ripples.push({ x, y, radius: 8, life: 0.72, color: POWER_UP_TYPES.shield.color });
+        emitParticles(x, y, 7, POWER_UP_TYPES.shield.color, 110, 0.45);
+        if (sourceColor) emitParticles(x, y, 4, sourceColor, 75, 0.32);
+        triggerScreenShake(time, 1.35, 85);
+        if (showTag && time - lastShieldDeflectNotice > 550) {
+          lastShieldDeflectNotice = time;
+          addFloatingText(player.x, player.y - 30, "SHIELD BLOCK", POWER_UP_TYPES.shield.color, 0.88);
+        }
+      }
+
+      function activatePowerUp(type, x, y, time) {
+        const config = POWER_UP_TYPES[type];
+        const wasActive = isPowerUpActive(type);
+        activePowerUps[type] = config.duration;
+
+        ripples.push({ x: player.x, y: player.y, radius: 10, life: 1.25, color: config.color });
+        ripples.push({ x, y, radius: 18, life: 0.9, color: "#f4ffff" });
+        emitParticles(x, y, 22, config.color, 155, 0.85);
+        emitParticles(player.x, player.y, 10, "#f2ffff", 95, 0.46);
+        screenFlash = { startedAt: time, duration: 190, color: config.color };
+        triggerScreenShake(time, 2.8, 150);
+
+        if (type === "shield") {
+          const hullGained = recoverPlayerHull(config.hullRestore);
+          const integrityGained = recoverIntegrity(config.integrityRestore, time);
+          player.invulnerableUntil = Math.max(player.invulnerableUntil, time + 500);
+          const bonusParts = [];
+          if (hullGained > 0) bonusParts.push("HULL +" + hullGained + "%");
+          if (integrityGained > 0) bonusParts.push("UPLINK +" + integrityGained + "%");
+          bonusParts.push("DAMAGE SHIELDED");
+          bonusParts.push("8S");
+          showPowerUpNotification(
+            type,
+            wasActive ? "SHIELD BOOST EXTENDED" : "SHIELD BOOST ONLINE",
+            bonusParts.join(" · "),
+            2500
+          );
+          addFloatingText(player.x, player.y - 28, wasActive ? "SHIELD +8S" : "SHIELD BOOST!", config.color, 1.12);
+        } else if (type === "doubleScore") {
+          showPowerUpNotification(
+            type,
+            wasActive ? "DOUBLE SCORE EXTENDED" : "DOUBLE SCORE ACTIVE",
+            "2X KILL SCORE MULTIPLIER · 10S",
+            2500
+          );
+          addFloatingText(player.x, player.y - 28, wasActive ? "2X SCORE +10S" : "2X SCORE!", config.color, 1.16);
+        } else if (type === "energy") {
+          jammerEnergy = JAMMER.maxEnergy;
+          jammerReadyAt = 0;
+          player.dashReadyAt = 0;
+          updateJammerHUD(time);
+          updateDashHUD(time);
+          showPowerUpNotification(
+            type,
+            wasActive ? "OVERCHARGE EXTENDED" : "ENERGY OVERCHARGE",
+            "ENERGY 100% · COOLDOWNS RESET · 9S",
+            2500
+          );
+          addFloatingText(player.x, player.y - 28, wasActive ? "ENERGY +9S" : "ENERGY 100%!", config.color, 1.12);
+        }
+
+        updatePowerUpHUD();
+        updateHUD();
+      }
+
+      function updatePowerUpHUD() {
+        const activeTypes = POWER_UP_ORDER.filter(type => isPowerUpActive(type));
+        scoreStatEl.classList.toggle("double-score-active", isPowerUpActive("doubleScore"));
+        jammerPanel.classList.toggle("overcharged", isPowerUpActive("energy"));
+        playerHullBar.classList.toggle("shielded", isPowerUpActive("shield"));
+        playerHullText.classList.toggle("shielded", isPowerUpActive("shield"));
+
+        const activeSet = new Set(activeTypes);
+        for (const child of Array.from(powerUpHudEl.children)) {
+          if (!activeSet.has(child.dataset.type)) child.remove();
+        }
+
+        for (const type of activeTypes) {
+          const config = POWER_UP_TYPES[type];
+          const remaining = Math.max(0, activePowerUps[type]);
+          const pct = Math.max(0, Math.min(100, (remaining / config.duration) * 100));
+          const expiring = remaining <= 2500;
+          const timeText = (remaining / 1000).toFixed(1).padStart(4, "0") + "s";
+
+          let node = powerUpHudEl.querySelector('[data-type="' + type + '"]');
+          if (!node) {
+            node = document.createElement("div");
+            node.className = "powerup-timer";
+            node.dataset.type = type;
+            node.style.setProperty("--pu-color", config.color);
+            node.innerHTML =
+              '<div class="powerup-timer-head">' +
+                '<span class="powerup-timer-name"><i class="powerup-timer-dot"></i>' + config.label + '</span>' +
+                '<span class="powerup-timer-time"></span>' +
+              '</div>' +
+              '<div class="powerup-timer-track"><div class="powerup-timer-fill"></div></div>';
+            powerUpHudEl.appendChild(node);
+          }
+          node.classList.toggle("expiring", expiring);
+          node.querySelector(".powerup-timer-time").textContent = timeText;
+          node.querySelector(".powerup-timer-fill").style.width = pct.toFixed(1) + "%";
+        }
+      }
+
+      function updatePowerUps(dt, time) {
+        let expiredAny = false;
+        for (const type of POWER_UP_ORDER) {
+          if (activePowerUps[type] > 0) {
+            activePowerUps[type] = Math.max(0, activePowerUps[type] - dt);
+            if (activePowerUps[type] === 0) {
+              expiredAny = true;
+              const config = POWER_UP_TYPES[type];
+              showPowerUpNotification(
+                type,
+                config.label + " ENDED",
+                type === "shield" ? "DEFENSIVE BARRIER OFFLINE" :
+                type === "doubleScore" ? "SCORE MULTIPLIER RESET TO 1X" :
+                "STANDARD RECHARGE RESTORED",
+                1800
+              );
+              addFloatingText(player.x, player.y - 26, config.shortLabel + " OFF", config.color, 0.85);
+            }
+          }
+        }
+
+        powerUpSpawnTimer += dt;
+        if (powerUpSpawnTimer >= nextPowerUpDelay) {
+          powerUpSpawnTimer = 0;
+          nextPowerUpDelay = POWER_UP_CONFIG.spawnMinDelay +
+            Math.random() * (POWER_UP_CONFIG.spawnMaxDelay - POWER_UP_CONFIG.spawnMinDelay);
+          if (powerUps.length < POWER_UP_CONFIG.maxActiveOnField) {
+            spawnPowerUp(null, undefined, undefined, false);
+          }
+        }
+
+        const seconds = dt / 1000;
+        const canCollect = player.hull > 0;
+        const dashing = time < player.dashUntil;
+        for (let i = powerUps.length - 1; i >= 0; i--) {
+          const item = powerUps[i];
+          item.life -= dt;
+          if (item.life <= 0) {
+            emitParticles(item.x, item.y, 6, POWER_UP_TYPES[item.type].color, 55, 0.35);
+            powerUps.splice(i, 1);
+            continue;
+          }
+
+          if (!canCollect) continue;
+          const dx = player.x - item.x;
+          const dy = player.y - item.y;
+          const distance = Math.hypot(dx, dy);
+          const magnetRange = dashing ? POWER_UP_CONFIG.magnetRadius + 24 : POWER_UP_CONFIG.magnetRadius;
+          if (distance > 0 && distance < magnetRange) {
+            const pull = (1 - distance / magnetRange) * (dashing ? 340 : 210) * seconds;
+            item.x += (dx / distance) * pull;
+            item.y += (dy / distance) * pull;
+          }
+
+          const collectRange = player.radius + item.radius + (dashing ? 16 : 8);
+          if (distance <= collectRange) {
+            const { type, x, y } = item;
+            powerUps.splice(i, 1);
+            activatePowerUp(type, x, y, time);
+          }
+        }
+
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const entry = floatingTexts[i];
+          entry.y += entry.vy * seconds;
+          entry.vy *= Math.exp(-1.5 * seconds);
+          entry.life -= seconds * 0.95;
+          if (entry.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        if (expiredAny || POWER_UP_ORDER.some(type => isPowerUpActive(type))) {
+          updatePowerUpHUD();
+          if (expiredAny) {
+            updateJammerHUD(time);
+            updateHUD();
+          }
+        }
+      }
+
       function updateHUD() {
         scoreEl.textContent = String(score).padStart(6, "0");
         waveEl.textContent = String(wave).padStart(2, "0");
@@ -967,9 +1510,12 @@
 
       function updatePlayerHullHUD() {
         const hull = Math.max(0, Math.round(player.hull));
+        const shielded = isPowerUpActive("shield");
         playerHullBar.style.width = hull + "%";
-        playerHullText.textContent = hull + "%";
-        playerHullBar.style.background = hull < 30 ? "var(--red)" : "linear-gradient(90deg, #a54bff, #53f5ff)";
+        playerHullText.textContent = shielded ? "SHD " + hull + "%" : hull + "%";
+        playerHullBar.classList.toggle("shielded", shielded);
+        playerHullText.classList.toggle("shielded", shielded);
+        playerHullBar.style.background = shielded ? "" : (hull < 30 ? "var(--red)" : "linear-gradient(90deg, #a54bff, #53f5ff)");
       }
 
       function triggerScreenShake(time, strength, duration) {
@@ -1056,7 +1602,7 @@
 
         player.dashStartedAt = time;
         player.dashUntil = time + DASH.duration;
-        player.dashReadyAt = time + DASH.cooldown;
+        player.dashReadyAt = time + getDashCooldown();
         player.dashSpin = 0;
         player.dashId++;
         player.dashHitEnemies = new Set();
@@ -1071,6 +1617,10 @@
 
       function damagePlayer(amount, time) {
         if (player.hull <= 0 || time < player.invulnerableUntil || time < player.dashUntil) return false;
+        if (isPowerUpActive("shield")) {
+          deflectWithShield(player.x, player.y, time, "#3dffcc", true);
+          return false;
+        }
         player.hull = Math.max(0, player.hull - amount);
         player.damageFlash = 1;
         player.impact = 1;
@@ -1131,16 +1681,20 @@
       function updateJammerHUD(time) {
         const cooldownRemaining = Math.max(0, jammerReadyAt - time);
         const energyPercent = Math.round(jammerEnergy / JAMMER.maxEnergy * 100);
+        const cost = getJammerCost();
+        const overcharged = isPowerUpActive("energy");
         jammerEnergyBar.style.width = energyPercent + "%";
         jammerEnergyText.textContent = energyPercent + "%";
-        jammerButton.disabled = !running || cooldownRemaining > 0 || jammerEnergy < JAMMER.cost;
+        jammerCostLabel.textContent = overcharged ? "SPACE // OVERCHARGE " + cost : "SPACE // ENERGY " + cost;
+        jammerPanel.classList.toggle("overcharged", overcharged);
+        jammerButton.disabled = !running || cooldownRemaining > 0 || jammerEnergy < cost;
         jammerButton.classList.toggle("active", Boolean(jammerPulse));
 
         if (!running) jammerStatus.textContent = "STANDBY";
         else if (jammerPulse) jammerStatus.textContent = "PULSE ACTIVE";
         else if (cooldownRemaining > 0) jammerStatus.textContent = "COOLDOWN " + (cooldownRemaining / 1000).toFixed(1) + "s";
-        else if (jammerEnergy < JAMMER.cost) jammerStatus.textContent = "RECHARGING";
-        else jammerStatus.textContent = "READY";
+        else if (jammerEnergy < cost) jammerStatus.textContent = "RECHARGING";
+        else jammerStatus.textContent = overcharged ? "OVERCHARGE" : "READY";
       }
 
       function activateJammer(time) {
@@ -1149,13 +1703,14 @@
           showMessage("JAMMER COOLING // " + ((jammerReadyAt - time) / 1000).toFixed(1) + "s");
           return;
         }
-        if (jammerEnergy < JAMMER.cost) {
+        const cost = getJammerCost();
+        if (jammerEnergy < cost) {
           showMessage("INSUFFICIENT JAMMER ENERGY");
           return;
         }
 
-        jammerEnergy -= JAMMER.cost;
-        jammerReadyAt = time + JAMMER.cooldown;
+        jammerEnergy -= cost;
+        jammerReadyAt = time + getJammerCooldown();
         jammerPulse = {
           startedAt: time,
           x: player.x,
@@ -1171,7 +1726,7 @@
       }
 
       function updateJammer(dt, time) {
-        jammerEnergy = Math.min(JAMMER.maxEnergy, jammerEnergy + JAMMER.rechargePerSecond * dt / 1000);
+        jammerEnergy = Math.min(JAMMER.maxEnergy, jammerEnergy + getJammerRechargeRate() * dt / 1000);
         if (jammerPulse) {
           const progress = Math.min(1, (time - jammerPulse.startedAt) / JAMMER.waveDuration);
           jammerPulse.previousRadius = jammerPulse.radius;
@@ -1765,9 +2320,18 @@
         enemy.hp -= amount;
         if (enemy.hp > 0) return false;
 
-        score += enemy.scoreReward;
+        const multiplier = getScoreMultiplier();
+        const gainedScore = enemy.scoreReward * multiplier;
+        score += gainedScore;
         credits += enemy.creditReward;
         hostilesNeutralized++;
+        if (multiplier > 1) {
+          addFloatingText(point.x, point.y - 12, "+" + gainedScore + " (2X)", POWER_UP_TYPES.doubleScore.color, 0.98);
+        }
+        const dropChance = enemy.type === "corruptedWave" ? 0.24 : 0.11;
+        if (Math.random() < dropChance && powerUps.length < POWER_UP_CONFIG.maxActiveOnField) {
+          spawnPowerUp(null, point.x, point.y, true);
+        }
         recoverIntegrity(2, time);
         recoverPlayerHull(6);
         addExplosion(point.x, point.y, color, Math.max(10, enemy.radius * 2.8), time, enemy.radius > 10 ? 3.1 : 2.1);
@@ -1855,7 +2419,14 @@
         for (const tower of towers) resolvePlayerCollision(tower.x, tower.y, 19);
         for (const enemy of enemies) {
           const point = getEnemyPoint(enemy, time);
-          if (resolvePlayerCollision(point.x, point.y, enemy.radius + 3)) damagePlayer(enemy.contactDamage, time);
+          if (resolvePlayerCollision(point.x, point.y, enemy.radius + 3)) {
+            if (isPowerUpActive("shield") && !dashing) {
+              enemy.jammedUntil = Math.max(enemy.jammedUntil, time + 500);
+              deflectWithShield((player.x + point.x) / 2, (player.y + point.y) / 2, time, ENEMY_TYPES[enemy.type].color, true);
+            } else {
+              damagePlayer(enemy.contactDamage, time);
+            }
+          }
         }
         resolvePlayerCollision(core.x, core.y, core.r + 5);
         if (player.x < minX) { player.x = minX; player.vx = Math.max(0, player.vx); }
@@ -1935,6 +2506,12 @@
             ripples.push({ x: shot.x, y: shot.y, radius: 4, life: 0.55, color: "#53f5ff" });
             emitParticles(shot.x, shot.y, 5, "#a9faff", 80, 0.38);
             triggerScreenShake(time, 1.1, 70);
+            continue;
+          }
+          if (isPowerUpActive("shield") &&
+              Math.hypot(shot.x - player.x, shot.y - player.y) <= POWER_UP_CONFIG.shieldAuraRadius + shot.radius) {
+            hostileShots.splice(i, 1);
+            deflectWithShield(shot.x, shot.y, time, shot.color, true);
             continue;
           }
           const targetTower = shot.targetType === "tower";
@@ -2154,6 +2731,321 @@
         ctx.restore();
       }
 
+      function drawPowerUpIcon(type, color, size, time) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 1.6;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = color;
+
+        if (type === "shield") {
+          ctx.beginPath();
+          ctx.moveTo(0, -size * 0.92);
+          ctx.lineTo(size * 0.72, -size * 0.52);
+          ctx.lineTo(size * 0.62, size * 0.25);
+          ctx.quadraticCurveTo(size * 0.35, size * 0.72, 0, size * 0.95);
+          ctx.quadraticCurveTo(-size * 0.35, size * 0.72, -size * 0.62, size * 0.25);
+          ctx.lineTo(-size * 0.72, -size * 0.52);
+          ctx.closePath();
+          ctx.globalAlpha = 0.28;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.stroke();
+
+          ctx.strokeStyle = "#e8fff8";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(0, -size * 0.42);
+          ctx.lineTo(0, size * 0.42);
+          ctx.moveTo(-size * 0.36, 0);
+          ctx.lineTo(size * 0.36, 0);
+          ctx.stroke();
+        } else if (type === "doubleScore") {
+          ctx.save();
+          ctx.rotate(Math.sin(time * 0.004) * 0.14);
+          ctx.beginPath();
+          ctx.moveTo(0, -size * 0.95);
+          ctx.lineTo(size * 0.88, 0);
+          ctx.lineTo(0, size * 0.95);
+          ctx.lineTo(-size * 0.88, 0);
+          ctx.closePath();
+          ctx.globalAlpha = 0.24;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.fillStyle = "#fff8d6";
+          ctx.font = "bold 9px Courier New";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("2X", 0, 0.5);
+        } else if (type === "energy") {
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const angle = i * Math.PI / 3 - Math.PI / 6;
+            const px = Math.cos(angle) * size * 0.92;
+            const py = Math.sin(angle) * size * 0.92;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.globalAlpha = 0.22;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.stroke();
+
+          ctx.fillStyle = "#f2ffe8";
+          ctx.beginPath();
+          ctx.moveTo(size * 0.16, -size * 0.58);
+          ctx.lineTo(-size * 0.34, size * 0.06);
+          ctx.lineTo(size * 0.04, size * 0.06);
+          ctx.lineTo(-size * 0.18, size * 0.62);
+          ctx.lineTo(size * 0.36, -size * 0.08);
+          ctx.lineTo(-size * 0.02, -size * 0.08);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawPowerUps(time) {
+        if (!powerUps.length) return;
+        for (const item of powerUps) {
+          const config = POWER_UP_TYPES[item.type];
+          const lifeRatio = Math.max(0, Math.min(1, item.life / item.maxLife));
+          const expiring = item.life < 3500;
+          const blink = expiring ? (0.45 + 0.55 * Math.abs(Math.sin(time * 0.016))) : 1;
+          const bob = Math.sin(time * 0.0042 + item.phase) * 3.8;
+          const pulse = 1 + Math.sin(time * 0.007 + item.phase) * 0.1;
+          const spawnAge = Math.min(1, Math.max(0, (time - item.spawnedAt) / 280));
+          const scale = (0.35 + 0.65 * Math.sin(spawnAge * Math.PI * 0.5)) * pulse;
+          const px = item.x;
+          const py = item.y + bob;
+
+          ctx.save();
+          ctx.globalAlpha = blink;
+
+          // Ground holo shadow ring
+          ctx.globalAlpha = 0.28 * blink;
+          ctx.strokeStyle = config.color;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.ellipse(item.x, item.y + 18, 12 + Math.sin(time * 0.005 + item.phase) * 2, 4, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.translate(px, py);
+
+          // Additive glowing aura halo
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          const auraRadius = item.radius * 2.5 * pulse;
+          const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, auraRadius);
+          aura.addColorStop(0, "rgba(255,255,255,0.65)");
+          aura.addColorStop(0.28, config.color);
+          aura.addColorStop(0.62, config.glow);
+          aura.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.globalAlpha = 0.42 * blink;
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Rotating dashed orbit ring
+          ctx.rotate(time * 0.0018 + item.phase);
+          ctx.globalAlpha = 0.72 * blink;
+          ctx.strokeStyle = config.color;
+          ctx.shadowBlur = 14;
+          ctx.shadowColor = config.color;
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(0, 0, item.radius + 7, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Orbiting luminous spark motes
+          for (let mote = 0; mote < 3; mote++) {
+            const angle = mote * (Math.PI * 2 / 3);
+            const mx = Math.cos(angle) * (item.radius + 7);
+            const my = Math.sin(angle) * (item.radius + 7);
+            ctx.fillStyle = mote === 0 ? "#ffffff" : config.color;
+            ctx.beginPath();
+            ctx.arc(mx, my, mote === 0 ? 2.1 : 1.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Remaining lifetime radial arc
+          ctx.save();
+          ctx.globalAlpha = 0.85 * blink;
+          ctx.strokeStyle = expiring ? "#ff6b81" : config.color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, item.radius + 2.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lifeRatio);
+          ctx.stroke();
+          ctx.restore();
+
+          // Capsule backing + custom glowing vector icon
+          ctx.save();
+          ctx.scale(scale, scale);
+          ctx.globalAlpha = 0.94 * blink;
+          ctx.fillStyle = "rgba(8, 13, 38, 0.9)";
+          ctx.beginPath();
+          ctx.arc(0, 0, item.radius, 0, Math.PI * 2);
+          ctx.fill();
+          drawPowerUpIcon(item.type, config.color, 9.5, time);
+          ctx.restore();
+
+          // Label tag
+          ctx.globalAlpha = 0.92 * blink;
+          ctx.fillStyle = config.color;
+          ctx.shadowBlur = 10;
+          ctx.shadowColor = config.color;
+          ctx.font = "bold 7px Courier New";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText(config.shortLabel, 0, item.radius + 11);
+
+          ctx.restore();
+        }
+      }
+
+      function drawPlayerPowerUpAuras(time) {
+        const hasShield = isPowerUpActive("shield");
+        const hasDouble = isPowerUpActive("doubleScore");
+        const hasEnergy = isPowerUpActive("energy");
+        if (!hasShield && !hasDouble && !hasEnergy) return;
+
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.globalCompositeOperation = "lighter";
+
+        if (hasShield) {
+          const remaining = activePowerUps.shield;
+          const fade = remaining < 2200 ? (0.45 + 0.55 * Math.abs(Math.sin(time * 0.018))) : 1;
+          const r = POWER_UP_CONFIG.shieldAuraRadius + Math.sin(time * 0.008) * 1.8;
+          const color = POWER_UP_TYPES.shield.color;
+          const grad = ctx.createRadialGradient(0, 0, r * 0.35, 0, 0, r);
+          grad.addColorStop(0, "rgba(61,255,204,0.02)");
+          grad.addColorStop(0.78, "rgba(61,255,204,0.14)");
+          grad.addColorStop(1, "rgba(61,255,204,0.42)");
+          ctx.globalAlpha = fade;
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.save();
+          ctx.rotate(time * 0.0012);
+          ctx.strokeStyle = color;
+          ctx.shadowBlur = 18;
+          ctx.shadowColor = color;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = i * Math.PI / 3;
+            const hx = Math.cos(a) * r;
+            const hy = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(hx, hy);
+            else ctx.lineTo(hx, hy);
+          }
+          ctx.closePath();
+          ctx.stroke();
+
+          ctx.globalAlpha = 0.65 * fade;
+          ctx.setLineDash([7, 9]);
+          ctx.beginPath();
+          ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        if (hasDouble) {
+          const remaining = activePowerUps.doubleScore;
+          const fade = remaining < 2200 ? (0.45 + 0.55 * Math.abs(Math.sin(time * 0.018))) : 1;
+          const color = POWER_UP_TYPES.doubleScore.color;
+          ctx.save();
+          ctx.globalAlpha = 0.85 * fade;
+          ctx.strokeStyle = color;
+          ctx.shadowBlur = 14;
+          ctx.shadowColor = color;
+          ctx.lineWidth = 1.3;
+          ctx.rotate(-time * 0.0022);
+          const orbit = 28 + Math.sin(time * 0.009) * 1.6;
+          for (let i = 0; i < 4; i++) {
+            const a = i * Math.PI / 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, orbit, a - 0.35, a + 0.35);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          ctx.save();
+          ctx.globalAlpha = 0.9 * fade;
+          ctx.fillStyle = color;
+          ctx.shadowBlur = 10;
+          ctx.shadowColor = color;
+          ctx.font = "bold 8px Courier New";
+          ctx.textAlign = "center";
+          ctx.fillText("2X", 0, -29 - Math.sin(time * 0.008) * 1.5);
+          ctx.restore();
+        }
+
+        if (hasEnergy) {
+          const remaining = activePowerUps.energy;
+          const fade = remaining < 2200 ? (0.45 + 0.55 * Math.abs(Math.sin(time * 0.018))) : 1;
+          const color = POWER_UP_TYPES.energy.color;
+          ctx.save();
+          ctx.globalAlpha = 0.78 * fade;
+          ctx.strokeStyle = color;
+          ctx.shadowBlur = 16;
+          ctx.shadowColor = color;
+          ctx.lineWidth = 1.4;
+          ctx.rotate(time * 0.0045);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 29, 16, 0.4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 16, 29, -0.4, 0, Math.PI * 2);
+          ctx.stroke();
+
+          for (let spark = 0; spark < 3; spark++) {
+            const a = spark * (Math.PI * 2 / 3) + time * 0.006;
+            const sx = Math.cos(a) * 26;
+            const sy = Math.sin(a) * 26;
+            ctx.fillStyle = "#f4ffe8";
+            ctx.beginPath();
+            ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      function drawFloatingTexts() {
+        if (!floatingTexts.length) return;
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (const entry of floatingTexts) {
+          const alpha = Math.max(0, Math.min(1, entry.life));
+          ctx.globalAlpha = alpha;
+          ctx.font = "bold " + Math.round(10 * entry.scale) + "px Courier New";
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = entry.color;
+          ctx.fillStyle = entry.color;
+          ctx.fillText(entry.text, entry.x, entry.y);
+        }
+        ctx.restore();
+      }
+
       function drawCinematicEffects(time) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
@@ -2235,6 +3127,7 @@
         missionElapsed += dt;
         updatePlayer(dt, time);
         updateJammer(dt, time);
+        updatePowerUps(dt, time);
         core.damageFlash = Math.max(0, core.damageFlash - dt * 0.0014);
         core.recoveryFlash = Math.max(0, core.recoveryFlash - dt * 0.0012);
         waveTimer += dt;
@@ -2397,9 +3290,12 @@
         }
         ctx.restore();
         drawCinematicEffects(time);
+        drawPowerUps(time);
         drawPlayerTrails(time);
+        drawPlayerPowerUpAuras(time);
         drawPlayer(time);
         drawJammerPulse(time);
+        drawFloatingTexts();
         const flashProgress = screenFlash.duration > 0 ?
           Math.max(0, 1 - (time - screenFlash.startedAt) / screenFlash.duration) : 0;
         if (flashProgress > 0) {
@@ -2424,8 +3320,12 @@
       function endGame() {
         running = false;
         jammerPulse = null;
+        activePowerUps = { shield: 0, doubleScore: 0, energy: 0 };
+        clearTimeout(powerUpToastTimer);
+        powerUpToastEl.classList.remove("visible");
         integrity = 0;
         updateHUD();
+        updatePowerUpHUD();
         updateJammerHUD(lastTime);
         waveName.textContent = "CORE BREACH";
         startButton.textContent = "REINITIALIZE DEFENSE";
@@ -2437,6 +3337,13 @@
 
       function resetGame() {
         enemies = []; towers = []; shots = []; hostileShots = []; particles = []; ripples = []; cinematicEffects = [];
+        powerUps = []; floatingTexts = [];
+        activePowerUps = { shield: 0, doubleScore: 0, energy: 0 };
+        powerUpSpawnTimer = 0;
+        nextPowerUpDelay = POWER_UP_CONFIG.firstSpawnDelay;
+        lastShieldDeflectNotice = -Infinity;
+        clearTimeout(powerUpToastTimer);
+        powerUpToastEl.classList.remove("visible");
         credits = 280; score = 0; integrity = 100; wave = 1; hostilesNeutralized = 0; missionElapsed = 0;
         objectiveFeedback = ""; objectiveFeedbackUntil = 0;
         jammerEnergy = JAMMER.maxEnergy;
@@ -2456,8 +3363,9 @@
         spawnTimer = 0; waveTimer = 0; running = true;
         waveName.textContent = "WAVE 01 ACTIVE";
         overlay.querySelector("h1").textContent = "SIGNAL DEFENSE";
-        overlay.querySelector("p").innerHTML = "Protect the central uplink. Pilot with WASD / arrows.<br>Shift to dash-strike. Space blocks hostile signals.";
+        overlay.querySelector("p").innerHTML = "Protect the central uplink. Pilot with WASD / arrows.<br>Shift to dash-strike. Space blocks hostile signals.<br>Collect glowing Shield, 2× Score &amp; Energy drops.";
         updateHUD();
+        updatePowerUpHUD();
         updateJammerHUD(lastTime);
         updateDashHUD(lastTime);
       }
